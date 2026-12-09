@@ -1,0 +1,4 @@
+# Isolated Visual QA — never commit the browser install or lockfile.
+# (Screenshots, result json, and reports ARE committed as audit evidence per Chuck 2026-12-09.)
+node_modules/
+package-lock.json

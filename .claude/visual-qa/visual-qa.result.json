@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-12-09T21:08:03.190Z",
+  "url": "http://localhost:4173",
+  "headSha": "a3d49c3 (working tree, uncommitted WO-D132 payload)",
+  "panel": {
+    "seedDefaultAfterReset": "18760600",
+    "seedOptionCount": 50,
+    "variantCheckboxCount": 7,
+    "disabledCheckboxCount": 0,
+    "resetPresent": true
+  },
+  "console": {
+    "totalMessagesAtLoad": 0,
+    "passiveListenerErrorsAtLoad": 0,
+    "totalMessagesEnd": 0,
+    "summary": []
+  },
+  "steps": [
+    {
+      "name": "01-baseline-load",
+      "note": "Baseline (seed 18760600, no variants) at initial tick",
+      "clock": "15:40",
+      "tick": 1520,
+      "screenshot": "shots/01-baseline-load.png",
+      "consoleSinceStart": 0,
+      "newConsoleThisStep": 0
+    },
+    {
+      "name": "02-baseline-2100",
+      "note": "Baseline @ 21:00 — expect 5 companies destroyed: C,E,F,I,L",
+      "clock": "21:00",
+      "tick": 2160,
+      "screenshot": "shots/02-baseline-2100.png",
+      "consoleSinceStart": 0,
+      "newConsoleThisStep": 0
+    },
+    {
+      "name": "03-mtc-crossing-2100",
+      "note": "v-mtc-crossing @ 21:00 — expect ONLY L destroyed (4 companies survive)",
+      "clock": "21:00",
+      "tick": 2160,
+      "screenshot": "shots/03-mtc-crossing-2100.png",
+      "consoleSinceStart": 0,
+      "newConsoleThisStep": 0
+    },
+    {
+      "name": "04-organized-last-stand-2100",
+      "note": "v-organized-last-stand @ 21:00 — expect 6 destroyed incl. co-d + lwm-band, C survives",
+      "clock": "21:00",
+      "tick": 2160,
+      "screenshot": "shots/04-organized-last-stand-2100.png",
+      "consoleSinceStart": 0,
+      "newConsoleThisStep": 0
+    },
+    {
+      "name": "05-seed-18760625-2100",
+      "note": "Seed 18760625 @ 21:00 — another world, same battle",
+      "clock": "21:00",
+      "tick": 2160,
+      "screenshot": "shots/05-seed-18760625-2100.png",
+      "consoleSinceStart": 0,
+      "newConsoleThisStep": 0
+    }
+  ]
+}

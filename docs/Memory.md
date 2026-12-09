@@ -1,5 +1,18 @@
 # MEMORY.md — Session Record & Resume Brief (BighornAnimation)
 
+## READ FIRST — current state (last updated 2026-12-09, PandaCode resume). The 2026-08-06 block below is superseded FOR STATE but kept verbatim as history. The repo self-carries resume state and always wins over any pinned claim.
+
+**Resumed 2026-12-09 after a ~four-month idle** (last commit before resume `a3d49c3`, 2026-08-07). HEAD/tree re-audited fresh: quartet green (typecheck/lint/build exit 0; suite 22 files / 121 assertions, exit 0, BOTH surfaces — the D128 ENOBUFS and D129 RPC-timeout repairs both HOLD after idle); engine frozen since D127; figures reproduce (mean 52.5409%, floor-quantile median 54.7161%, D80 seed 18760600). Full audit: `.claude/RESUME-AUDIT-2026-12.md`.
+
+**WO-D132 (seed-selector + 7-variant panel — the first in-product counterfactual) is ACCEPTED; the D132 row is in the ledger.** It was frozen/green but uncommitted at the Leg-2 gate when the project idled; resumed and accepted under a new AUTOMATED PIPELINE — Opus plans+verifies, a Playwright VISUAL-QA instrument (`.claude/visual-qa/`) stands in for the human Leg-2 eyes, and a FRESH NO-CONTEXT SUBAGENT reconstitutes the Fable adjudicator role, so "no role audits itself" is preserved by ISOLATION not by person. The adjudicator ruled ACCEPT-WITH-ROUTED-FINDINGS, caught a payload defect three prior passes missed (54th catch) and a category error in the resume audit (55th). Record: `.claude/visual-qa/WO-D132-ADJUDICATION.md`.
+
+**THE BOARD: WO-D133 queued** (DRAFT, `docs/WO-D133.md`) — three routed UI findings from D132: (F1) the `.parameters-panel` OCCLUDES the map controls incl. the LEGEND [payload-caused, highest priority]; (F2) Leg-2 legibility — add a destroyed-roster readout so 5→1→6 reads without counting glyphs; (F3) a pre-existing wheel passive-listener warning (`app/battle-map.tsx:794`, NOT payload). WO-D133 is the first WO carrying a THIRD acceptance surface — VISUAL, via the Playwright harness — beside assertion and process.
+
+**OPEN FLAG (non-blocking):** complete-wing destruction reproduces 27/50 at HEAD vs the 25/50 in the 2026-08-06 block below; mean and median reproduce exactly, so likely stale bookkeeping not drift — recorded, not resolved. The 2026-08-06 standing findings (D118 adjacency; D119/D120 arrival-micro-geometry) stand.
+
+**HOUSE WORKFLOW (updated 2026-12-09, now in PandaCode):** Codex implements WOs; the adjudicator role is an ISOLATED FRESH SUBAGENT (was Fable); CC-role verification + Visual-QA is Opus in-session; **commits still execute ONLY on Chuck's word, via file-tool commit messages, explicit pathspecs, push in the same breath.** The automation-vs-acceptance line (whether an adjudicator may auto-accept) is DEFERRED pending Chuck. Pipeline tooling lives in `.claude/visual-qa/` (isolated Playwright, outside the repo's `package.json`).
+---
+
 ## READ FIRST — current state (last updated 2026-08-06; everything below this block is history). For HEAD and what landed since this block was written, read `git log`.
 
 *This block supersedes §2's "NEXT ACTION" and the §8 addendum. It carries structural state and

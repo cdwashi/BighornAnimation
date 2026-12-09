@@ -1,0 +1,10 @@
+{
+  "name": "bighorn-visual-qa",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Isolated Visual QA harness for BighornAnimation (not part of the app; lives under .claude/ by instrument convention). Installed outside the repo's package.json per Chuck's 2026-12-09 ruling.",
+  "dependencies": {
+    "playwright": "^1.65.2"
+  }
+}
