@@ -291,6 +291,70 @@ select {
 }
 .rail-metrics .error { display: block; margin-top: 4px; color: var(--coalition); }
 
+.parameters-panel {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  right: 14px;
+  width: 390px;
+  max-height: calc(100% - 132px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.parameters-panel header { border-bottom: 1px solid var(--line); margin-bottom: 11px; padding-bottom: 9px; }
+.parameters-panel header p {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+.parameters-panel h2 { margin: 0; font: 18px/1.1 Georgia, 'Iowan Old Style', serif; font-weight: 400; }
+.parameter-summary { display: grid; grid-template-columns: 124px 1fr; gap: 12px; align-items: start; }
+.parameter-summary > label > span, .active-variants > span, .variant-options legend {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.parameter-summary select { margin-bottom: 0; }
+.active-variants b { display: block; font: 10px/1.35 Georgia, serif; font-weight: 600; }
+.variant-options { margin: 13px 0 0; padding: 0; border: 0; }
+.variant-option {
+  display: grid;
+  grid-template-columns: 17px 1fr;
+  gap: 7px;
+  padding: 8px 2px;
+  border-top: 1px solid rgba(48,43,35,.18);
+  cursor: pointer;
+}
+.variant-option:has(input:disabled) { cursor: default; opacity: .42; }
+.variant-option input { margin: 2px 0 0; accent-color: var(--ink); }
+.variant-option span, .variant-option strong, .variant-option small, .variant-option em { display: block; }
+.variant-option strong { font: 11px/1.25 Georgia, serif; }
+.variant-option small { margin-top: 2px; color: var(--muted); font-size: 9px; line-height: 1.3; }
+.variant-option em { margin-top: 3px; color: var(--ink); font: italic 9px/1.25 Georgia, serif; }
+.reset-baseline {
+  width: 100%;
+  margin-top: 9px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.reset-baseline:hover { background: rgba(45,40,33,.09); }
+
 .losses-panel {
   position: absolute;
   z-index: 3;
@@ -367,5 +431,6 @@ select {
 
 @media (max-width: 850px) {
   .left-rail { width: 250px; }
+  .parameters-panel { width: min(350px, calc(100% - 28px)); }
   .rail-tab { left: 250px; }
 }

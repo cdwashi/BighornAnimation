@@ -1,0 +1,13 @@
+
+> bighorn-animation@0.1.0 test
+> vitest run --fileParallelism=false --exclude "**/dist/**"
+
+
+ RUN  v4.1.10 C:/Users/cdwas/Documents/Programming/BighornAnimation
+
+
+ Test Files  22 passed (22)
+      Tests  121 passed (121)
+   Start at  18:43:33
+   Duration  290.83s (transform 834ms, setup 0ms, import 2.19s, tests 283.54s, environment 3ms)
+

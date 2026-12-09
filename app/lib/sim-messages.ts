@@ -2,8 +2,15 @@ import type { SimEvent } from '../../engine/src/events';
 import type { SpottingEvent } from '../../engine/src/spotting';
 import type { SimState } from '../../engine/src/state';
 
+export type WorkerInitRequest = {
+  type: 'init';
+  tick: number;
+  seed: number;
+  variantIds: string[];
+};
+
 export type WorkerRequest =
-  | { type: 'init'; tick: number }
+  | WorkerInitRequest
   | { type: 'seek'; tick: number }
   | { type: 'advance'; tick: number }
   | { type: 'viewshed'; leaderId: string; atmosphericFactor: number };

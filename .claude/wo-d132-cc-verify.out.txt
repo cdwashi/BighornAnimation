@@ -1,0 +1,9 @@
+
+ RUN  v4.1.10 C:/Users/cdwas/Documents/Programming/BighornAnimation
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  18:39:37
+   Duration  52.14s (transform 398ms, setup 0ms, import 506ms, tests 51.42s, environment 0ms)
+

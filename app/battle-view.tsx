@@ -20,6 +20,13 @@ import { interpolateState, sliderFromSpeed, speedFromSlider } from './lib/map-in
 import { viewshedPresetEnabled } from './lib/pov-controls';
 import type { WorkerRequest, WorkerResponse } from './lib/sim-messages';
 import {
+  baselineSimulationSelection,
+  COMMITTED_SEEDS,
+  deriveExcludedVariantIds,
+  toggleVariantId,
+  type SimulationSelection,
+} from './lib/variants-panel';
+import {
   advanceViewshedTransition,
   receiveViewshedFrame,
   type ViewshedTransition,
@@ -55,6 +62,9 @@ export function BattleView() {
   const [speed, setSpeed] = useState(4);
   const [runMilliseconds, setRunMilliseconds] = useState<number>();
   const [error, setError] = useState('');
+  const [simulationSelection, setSimulationSelection] = useState<SimulationSelection>(
+    baselineSimulationSelection,
+  );
   const currentTick = state?.tick;
   const effectiveSpeed = effectivePlaybackSpeed(speed, state?.engagementActive ?? false);
 
@@ -127,11 +137,15 @@ export function BattleView() {
       else setError(message.message);
     };
     const cookeTick = scenario.orders.find((order) => order.id === 'martini-msg')?.issuedAtMinute;
-    worker.postMessage({ type: 'init', tick: Number.isFinite(requestedTick)
-      ? Math.max(0, Math.min(endTick, requestedTick))
-      : cookePreset && cookeTick !== undefined
-      ? cookeTick * 2
-      : renoPreset ? 1600 : fordPreset ? 1360 : initialTick } satisfies WorkerRequest);
+    worker.postMessage({
+      type: 'init',
+      tick: Number.isFinite(requestedTick)
+        ? Math.max(0, Math.min(endTick, requestedTick))
+        : cookePreset && cookeTick !== undefined
+        ? cookeTick * 2
+        : renoPreset ? 1600 : fordPreset ? 1360 : initialTick,
+      ...baselineSimulationSelection(),
+    } satisfies WorkerRequest);
     return () => worker.terminate();
   }, []);
 
@@ -201,6 +215,12 @@ export function BattleView() {
   const lossSummary = useMemo(() => state
     ? buildLossSummary(scenario, state, events)
     : { units: [], sides: [], total: 0 }, [events, state]);
+  const excludedVariantIds = useMemo(() => deriveExcludedVariantIds(
+    scenario.variants,
+    simulationSelection.variantIds,
+  ), [simulationSelection.variantIds]);
+  const activeVariants = useMemo(() => scenario.variants.filter((variant) =>
+    simulationSelection.variantIds.includes(variant.id)), [simulationSelection.variantIds]);
 
   useEffect(() => {
     if (!indexOpen || !selectedDecision) return;
@@ -229,6 +249,19 @@ export function BattleView() {
   const selectMode = (nextMode: typeof mode) => {
     if (!selectedLeader && nextMode !== 'reality') setSelectedLeader('custer');
     setMode(nextMode);
+  };
+  const rerunSimulation = (next: SimulationSelection) => {
+    setSimulationSelection(next);
+    setPlaying(false);
+    playingRef.current = false;
+    advancePendingRef.current = false;
+    setRunMilliseconds(undefined);
+    setError('');
+    workerRef.current?.postMessage({
+      type: 'init',
+      tick: stateRef.current?.tick ?? initialTick,
+      ...next,
+    } satisfies WorkerRequest);
   };
 
   return (
@@ -283,6 +316,72 @@ export function BattleView() {
             </table>
           </div>
         )}
+      </aside>
+
+      <aside className="parameters-panel" aria-label="Simulation parameters">
+        <header>
+          <p>MEASURED WORLDS</p>
+          <h2>Simulation parameters</h2>
+        </header>
+        <div className="parameter-summary">
+          <label htmlFor="simulation-seed">
+            <span>Seed</span>
+            <select
+              id="simulation-seed"
+              value={simulationSelection.seed}
+              onChange={(event) => rerunSimulation({
+                ...simulationSelection,
+                seed: Number(event.target.value),
+              })}
+            >
+              {COMMITTED_SEEDS.map((seed) => (
+                <option key={seed} value={seed}>{seed}</option>
+              ))}
+            </select>
+          </label>
+          <div className="active-variants" aria-live="polite">
+            <span>Active variants</span>
+            <b>{activeVariants.length === 0
+              ? 'Baseline · none'
+              : activeVariants.map((variant) => variant.label).join('; ')}</b>
+          </div>
+        </div>
+        <fieldset className="variant-options">
+          <legend>Scenario variants</legend>
+          {scenario.variants.map((variant) => {
+            const checked = simulationSelection.variantIds.includes(variant.id);
+            return (
+              <label key={variant.id} className="variant-option">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={excludedVariantIds.has(variant.id)}
+                  onChange={(event) => rerunSimulation({
+                    ...simulationSelection,
+                    variantIds: toggleVariantId(
+                      scenario.variants,
+                      simulationSelection.variantIds,
+                      variant.id,
+                      event.target.checked,
+                    ),
+                  })}
+                />
+                <span>
+                  <strong>{variant.label}</strong>
+                  <small>{variant.description}</small>
+                  <em>Proponents: {variant.proponents}</em>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <button
+          type="button"
+          className="reset-baseline"
+          onClick={() => rerunSimulation(baselineSimulationSelection())}
+        >
+          Reset to baseline
+        </button>
       </aside>
 
       <button
