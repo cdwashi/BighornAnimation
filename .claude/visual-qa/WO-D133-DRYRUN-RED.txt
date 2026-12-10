@@ -1,0 +1,11 @@
+VISUAL-QA FAIL  (HEAD 0c06f70 (dirty working tree))
+  [FAIL] F1a-map-tools-reachable — 1600x1000: Reset view=OCCLUDED, Falls=OCCLUDED, Legend=OCCLUDED | 1280x800: Reset view=OCCLUDED, Falls=OCCLUDED, Legend=OCCLUDED
+  [PASS] F1b-panel-controls-reachable — 1600x1000: all ok | 1280x800: all ok
+  [FAIL] F1c-legend-reachable — clickable=false legendVisible=false
+  [FAIL] F2-roster-present — baseline=false mtc=false laststand=false
+  [FAIL] F2-roster-ids — baseline=[undefined] mtc=[undefined] laststand=[undefined]
+  [FAIL] F2-roster-count-5-1-6 — baseline=undefined mtc=undefined laststand=undefined
+  [PASS] C-zero-load-errors — error/pageerror at load = 0
+  [warn] T3-no-passive-on-wheel — passive-listener messages on wheel = 6 (optional)
+screenshots: 5 in shots/
+BINDING FAILURES: F1a-map-tools-reachable, F1c-legend-reachable, F2-roster-present, F2-roster-ids, F2-roster-count-5-1-6

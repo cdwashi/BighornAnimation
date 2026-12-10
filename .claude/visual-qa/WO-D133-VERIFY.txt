@@ -1,0 +1,12 @@
+VISUAL-QA PASS  (HEAD 0c06f70 (dirty working tree))
+  [PASS] F1a-map-tools-reachable — 1600x1000: Reset view=ok, Falls=ok, Legend=ok | 1280x800: Reset view=ok, Falls=ok, Legend=ok
+  [PASS] F1b-panel-controls-reachable — 1600x1000: all ok | 1280x800: all ok
+  [PASS] F1c-legend-reachable — clickable=true legendVisible=true
+  [PASS] F2-roster-present — baseline=true mtc=true laststand=true
+  [PASS] F2-parity-baseline-mtc — baseline=[co-c,co-e,co-f,co-i,co-l](5) mtc=[co-l](1) — must equal headless
+  [PASS] F2-legibility-count-falls — baseline 5 > mtc 1
+  [PASS] F2-variants-distinct — laststand=[co-e,co-f,co-i,co-l,lwm-band] distinct from baseline & mtc
+  [warn] F2-laststand-vs-headless (WO-D134) — UI=[co-e,co-f,co-i,co-l,lwm-band](5) headless=[co-d,co-e,co-f,co-i,co-l,lwm-band](6) — known browser core-terrain divergence on co-d
+  [PASS] C-zero-load-errors — error/pageerror at load = 0
+  [PASS] T3-no-passive-on-wheel — passive-listener messages on wheel = 0 (optional)
+screenshots: 5 in shots/

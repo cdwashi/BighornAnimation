@@ -1,7 +1,252 @@
 {
-  "generatedAt": "2026-12-09T21:08:03.190Z",
+  "generatedAt": "2026-12-10T19:33:24.821Z",
   "url": "http://localhost:4173",
-  "headSha": "a3d49c3 (working tree, uncommitted WO-D132 payload)",
+  "headSha": "0c06f70 (dirty working tree)",
+  "pass": true,
+  "criteria": [
+    {
+      "id": "F1a-map-tools-reachable",
+      "binding": true,
+      "pass": true,
+      "detail": "1600x1000: Reset view=ok, Falls=ok, Legend=ok | 1280x800: Reset view=ok, Falls=ok, Legend=ok"
+    },
+    {
+      "id": "F1b-panel-controls-reachable",
+      "binding": true,
+      "pass": true,
+      "detail": "1600x1000: all ok | 1280x800: all ok"
+    },
+    {
+      "id": "F1c-legend-reachable",
+      "binding": true,
+      "pass": true,
+      "detail": "clickable=true legendVisible=true"
+    },
+    {
+      "id": "F2-roster-present",
+      "binding": true,
+      "pass": true,
+      "detail": "baseline=true mtc=true laststand=true"
+    },
+    {
+      "id": "F2-parity-baseline-mtc",
+      "binding": true,
+      "pass": true,
+      "detail": "baseline=[co-c,co-e,co-f,co-i,co-l](5) mtc=[co-l](1) — must equal headless"
+    },
+    {
+      "id": "F2-legibility-count-falls",
+      "binding": true,
+      "pass": true,
+      "detail": "baseline 5 > mtc 1"
+    },
+    {
+      "id": "F2-variants-distinct",
+      "binding": true,
+      "pass": true,
+      "detail": "laststand=[co-e,co-f,co-i,co-l,lwm-band] distinct from baseline & mtc"
+    },
+    {
+      "id": "F2-laststand-vs-headless (WO-D134)",
+      "binding": false,
+      "pass": false,
+      "detail": "UI=[co-e,co-f,co-i,co-l,lwm-band](5) headless=[co-d,co-e,co-f,co-i,co-l,lwm-band](6) — known browser core-terrain divergence on co-d"
+    },
+    {
+      "id": "C-zero-load-errors",
+      "binding": true,
+      "pass": true,
+      "detail": "error/pageerror at load = 0"
+    },
+    {
+      "id": "T3-no-passive-on-wheel",
+      "binding": false,
+      "pass": true,
+      "detail": "passive-listener messages on wheel = 0 (optional)"
+    }
+  ],
+  "occlusion": [
+    {
+      "viewport": "1600x1000",
+      "mapTools": [
+        {
+          "label": "Reset view",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        },
+        {
+          "label": "Falls",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        },
+        {
+          "label": "Legend",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        }
+      ],
+      "panel": {
+        "controls": [
+          {
+            "name": "seed",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-0",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-1",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-2",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-3",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-4",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-5",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-6",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "reset",
+            "present": true,
+            "reachable": true
+          }
+        ],
+        "checkboxCount": 7
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "mapTools": [
+        {
+          "label": "Reset view",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        },
+        {
+          "label": "Falls",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        },
+        {
+          "label": "Legend",
+          "present": true,
+          "reachable": true,
+          "occludedByPanel": false
+        }
+      ],
+      "panel": {
+        "controls": [
+          {
+            "name": "seed",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-0",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-1",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-2",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-3",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-4",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-5",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "variant-6",
+            "present": true,
+            "reachable": true
+          },
+          {
+            "name": "reset",
+            "present": true,
+            "reachable": true
+          }
+        ],
+        "checkboxCount": 7
+      }
+    }
+  ],
+  "rosters": {
+    "baseline": {
+      "present": true,
+      "ids": [
+        "co-c",
+        "co-e",
+        "co-f",
+        "co-i",
+        "co-l"
+      ],
+      "count": 5,
+      "text": "Destroyed: Company C, Company E (Gray Horse), Company F, Company I, Company L (5)"
+    },
+    "mtc": {
+      "present": true,
+      "ids": [
+        "co-l"
+      ],
+      "count": 1,
+      "text": "Destroyed: Company L (1)"
+    },
+    "laststand": {
+      "present": true,
+      "ids": [
+        "co-e",
+        "co-f",
+        "co-i",
+        "co-l",
+        "lwm-band"
+      ],
+      "count": 5,
+      "text": "Destroyed: Company E (Gray Horse), Company F, Company I, Company L, Lame White Man band (5)"
+    }
+  },
   "panel": {
     "seedDefaultAfterReset": "18760600",
     "seedOptionCount": 50,
@@ -11,6 +256,7 @@
   },
   "console": {
     "totalMessagesAtLoad": 0,
+    "errorsAtLoad": 0,
     "passiveListenerErrorsAtLoad": 0,
     "totalMessagesEnd": 0,
     "summary": []
@@ -27,7 +273,7 @@
     },
     {
       "name": "02-baseline-2100",
-      "note": "Baseline @ 21:00 — expect 5 companies destroyed: C,E,F,I,L",
+      "note": "Baseline @ 21:00 — expect destroyed co-c,e,f,i,l (5)",
       "clock": "21:00",
       "tick": 2160,
       "screenshot": "shots/02-baseline-2100.png",
@@ -36,7 +282,7 @@
     },
     {
       "name": "03-mtc-crossing-2100",
-      "note": "v-mtc-crossing @ 21:00 — expect ONLY L destroyed (4 companies survive)",
+      "note": "v-mtc-crossing @ 21:00 — expect destroyed co-l only (1)",
       "clock": "21:00",
       "tick": 2160,
       "screenshot": "shots/03-mtc-crossing-2100.png",
@@ -45,7 +291,7 @@
     },
     {
       "name": "04-organized-last-stand-2100",
-      "note": "v-organized-last-stand @ 21:00 — expect 6 destroyed incl. co-d + lwm-band, C survives",
+      "note": "v-organized-last-stand @ 21:00 — expect destroyed co-d,e,f,i,l,lwm-band (6); co-c survives",
       "clock": "21:00",
       "tick": 2160,
       "screenshot": "shots/04-organized-last-stand-2100.png",
