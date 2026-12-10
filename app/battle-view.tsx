@@ -14,6 +14,7 @@ import {
   buildLossSummary,
   effectivePlaybackSpeed,
   ENGAGEMENT_SPEED_CAP,
+  unitMarkerTreatment,
 } from './lib/combat-ui';
 import { buildDecisionIndex, decisionKindLabel } from './lib/decision-index';
 import { interpolateState, sliderFromSpeed, speedFromSlider } from './lib/map-interactions';
@@ -65,6 +66,10 @@ export function BattleView() {
   const [simulationSelection, setSimulationSelection] = useState<SimulationSelection>(
     baselineSimulationSelection,
   );
+  const mapState = renderState ?? state;
+  const destroyedUnits = (mapState?.units ?? [])
+    .filter((unit) => unitMarkerTreatment(unit).terminal)
+    .map((unit) => scenario.units[unit.unitIndex]);
   const currentTick = state?.tick;
   const effectiveSpeed = effectivePlaybackSpeed(speed, state?.engagementActive ?? false);
 
@@ -267,7 +272,7 @@ export function BattleView() {
   return (
     <main className="battle-shell">
       <BattleMap
-        state={renderState ?? state}
+        state={mapState}
         events={events}
         leaderId={selectedLeader}
         mode={mode}
@@ -346,6 +351,14 @@ export function BattleView() {
               : activeVariants.map((variant) => variant.label).join('; ')}</b>
           </div>
         </div>
+        <p
+          className="destroyed-roster"
+          data-destroyed-count={destroyedUnits.length}
+          data-destroyed-ids={destroyedUnits.map((unit) => unit.id).join(',')}
+          aria-live="polite"
+        >
+          Destroyed: {destroyedUnits.map((unit) => unit.name).join(', ') || 'none'} ({destroyedUnits.length})
+        </p>
         <fieldset className="variant-options">
           <legend>Scenario variants</legend>
           {scenario.variants.map((variant) => {

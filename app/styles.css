@@ -37,7 +37,7 @@ button { color: inherit; }
   position: absolute;
   z-index: 2;
   top: 62px;
-  right: 16px;
+  right: 420px;
   display: grid;
   grid-template-columns: auto auto;
   justify-content: end;
@@ -324,6 +324,7 @@ select {
 }
 .parameter-summary select { margin-bottom: 0; }
 .active-variants b { display: block; font: 10px/1.35 Georgia, serif; font-weight: 600; }
+.destroyed-roster { margin: 10px 0 0; font-size: 10px; line-height: 1.35; }
 .variant-options { margin: 13px 0 0; padding: 0; border: 0; }
 .variant-option {
   display: grid;
@@ -432,5 +433,6 @@ select {
 @media (max-width: 850px) {
   .left-rail { width: 250px; }
   .parameters-panel { width: min(350px, calc(100% - 28px)); }
+  .map-tools { right: 378px; }
   .rail-tab { left: 250px; }
 }

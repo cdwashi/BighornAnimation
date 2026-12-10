@@ -692,6 +692,24 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
   const encounterAt = (point: ScreenPoint): EncounterHit | undefined => encounterHitsRef.current
     .find((engagement) => Math.hypot(engagement.x - point.x, engagement.y - point.y) <= 11);
   const clearTooltips = () => { setTooltip(undefined); setEncounterTooltip(undefined); };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const bounds = canvas.getBoundingClientRect();
+      setView((current) => zoomMapView(current, Math.exp(-event.deltaY * 0.0015), {
+        x: event.clientX - bounds.left,
+        y: event.clientY - bounds.top,
+      }));
+      setTooltip(undefined);
+      setEncounterTooltip(undefined);
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
+  }, []);
+
   const tooltipLeft = (point: ScreenPoint) => Math.min(
     point.x + 14,
     (canvasRef.current?.clientWidth ?? point.x + 250) - 244,
@@ -791,15 +809,6 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
         onPointerUp={handlePointerUp}
         onPointerCancel={(event) => pointersRef.current.delete(event.pointerId)}
         onPointerLeave={() => { if (pointersRef.current.size === 0) clearTooltips(); }}
-        onWheel={(event) => {
-          event.preventDefault();
-          const bounds = event.currentTarget.getBoundingClientRect();
-          setView((current) => zoomMapView(current, Math.exp(-event.deltaY * 0.0015), {
-            x: event.clientX - bounds.left,
-            y: event.clientY - bounds.top,
-          }));
-          clearTooltips();
-        }}
         onDoubleClick={(event) => {
           const marker = hitAt(canvasPoint(event));
           if (marker) focusMarker(marker);
