@@ -359,6 +359,10 @@ export function BattleView() {
         >
           Destroyed: {destroyedUnits.map((unit) => unit.name).join(', ') || 'none'} ({destroyedUnits.length})
         </p>
+        <p id="destroyed-roster-note" className="roster-note" role="note">
+          Individual unit outcomes may differ in the browser. The headless engine run is the
+          authoritative reference; full browser/headless parity is planned for v2.
+        </p>
         <fieldset className="variant-options">
           <legend>Scenario variants</legend>
           {scenario.variants.map((variant) => {

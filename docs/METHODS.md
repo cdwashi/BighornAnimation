@@ -113,6 +113,8 @@ Disclosed because an auditor would otherwise find them.
 
 **Two declared terrain classes are empty.** `RAVINE` and `HISTORICAL_CORRECTION` exist in the cover vocabulary and contain no cells. Nothing may be built on them; the purpose of the latter is unknown and no interpretation is asserted.
 
+**Individual unit outcomes may differ in the browser.** The headless engine run is the authoritative reference; full browser/headless parity is planned for v2. The product carries the same note beside its destroyed-unit readout. Measured instance (2026-12-09/10, seed 18760600, `v-organized-last-stand`, 21:00): the browser shows five units destroyed where the headless run destroys six, the difference being unit `co-d`; the baseline and `v-mtc-crossing` rosters match exactly. The cause is unknown. A comparison of the two terrain-loading paths found no difference in input or decoding (`WO-D134.md` §2). A headless run that adds the browser worker's save and keyframe-load step at 21:00 still destroys six units, the same as the direct run (2026-12-12, `WO-D134.md` §3 T2), so that step does not reproduce the browser result.
+
 ## 8. Reproducibility
 
 Runs are deterministic given scenario, seed, and terrain. The scenario carries a content hash. Diagnostic probes are preserved in the repository as tooling rather than discarded after use, so that any published figure can be regenerated. Disputed history is exposed as toggleable variants so a reader may run the alternative rather than take the baseline on trust.
