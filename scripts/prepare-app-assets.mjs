@@ -1,5 +1,8 @@
 import { cp, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { checkAccuracy } from './d139-accuracy.mjs';
+
+await checkAccuracy();
 
 const source = join(process.cwd(), 'data', 'terrain', 'little-bighorn-1876');
 const target = join(process.cwd(), 'public', 'terrain');

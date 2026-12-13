@@ -8,6 +8,7 @@ import type { SimEvent } from '../engine/src/events';
 import type { SpottingEvent } from '../engine/src/spotting';
 import type { SimState } from '../engine/src/state';
 import type { Scenario } from '../src/schema/scenario-schema';
+import { AccuracyReportCard } from './accuracy-report';
 import { BattleMap } from './battle-map';
 import {
   buildCombatTimelineTicks,
@@ -71,6 +72,11 @@ export function BattleView() {
     .filter((unit) => unitMarkerTreatment(unit).terminal)
     .map((unit) => scenario.units[unit.unitIndex]);
   const currentTick = state?.tick;
+  const playbackTime = tickToWallClock(
+    scenario.clock.start,
+    mapState?.tick ?? initialTick,
+    scenario.clock.tickSeconds,
+  );
   const effectiveSpeed = effectivePlaybackSpeed(speed, state?.engagementActive ?? false);
 
   useEffect(() => {
@@ -325,8 +331,15 @@ export function BattleView() {
 
       <aside className="parameters-panel" aria-label="Simulation parameters">
         <header>
-          <p>MEASURED WORLDS</p>
-          <h2>Simulation parameters</h2>
+          <div>
+            <p>MEASURED WORLDS</p>
+            <h2>Simulation parameters</h2>
+          </div>
+          <AccuracyReportCard
+            selection={simulationSelection}
+            variants={activeVariants}
+            clock={playbackTime}
+          />
         </header>
         <div className="parameter-summary">
           <label htmlFor="simulation-seed">
@@ -524,13 +537,7 @@ export function BattleView() {
         <button type="button" className="play" onClick={() => setPlaying((value) => !value)}>
           {playing ? 'PAUSE' : 'PLAY'}
         </button>
-        <time className="clock">
-          {tickToWallClock(
-            scenario.clock.start,
-            renderState?.tick ?? state?.tick ?? initialTick,
-            scenario.clock.tickSeconds,
-          )}
-        </time>
+        <time className="clock">{playbackTime}</time>
         <div className="scrubber-wrap">
           <div className="event-marks" aria-hidden="true">
             {timelineTicks.map(({ id, tick, kind }) => (
