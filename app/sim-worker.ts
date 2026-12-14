@@ -9,7 +9,7 @@ import { TerrainMovementLoader } from '../src/terrain/movement-loader';
 import { computeViewshedRaster, prepareViewshedCover } from '../src/terrain/viewshed';
 import type { WorkerInitRequest, WorkerRequest, WorkerResponse } from './lib/sim-messages';
 
-const scenario = scenarioData as unknown as Scenario;
+const baseline = scenarioData as unknown as Scenario;
 const workerScope = typeof self === 'undefined'
   ? undefined
   : self as unknown as DedicatedWorkerGlobalScope;
@@ -18,7 +18,8 @@ let terrainPromise: Promise<TerrainMovementLoader> | undefined;
 let sim: Simulator;
 let fullSave: SaveFile;
 let spottingRuntime: SpottingRuntime;
-let initializeVersion = 0;
+let activeRunId: number | undefined;
+let ready = false;
 const viewshedCache = new Map<string, { width: number; height: number; values: Uint8ClampedArray }>();
 
 function send(message: WorkerResponse, transfer: Transferable[] = []): void {
@@ -30,55 +31,57 @@ export function createSimulatorFromInitRequest(
   request: WorkerInitRequest,
   movementTerrain: TerrainMovementLoader,
 ): Simulator {
-  return createSim(scenario, {
+  return createSim(baseline, {
     seed: request.seed,
     terrain: movementTerrain,
     variants: request.variantIds,
   });
 }
 
-async function initialize(request: WorkerInitRequest): Promise<void> {
+async function initialize(request: Extract<WorkerRequest, { type: 'init' }>): Promise<void> {
   if (!workerScope) throw new Error('Simulation initialization requires a worker scope');
-  const version = ++initializeVersion;
+  const { runId } = request;
+  activeRunId = runId;
+  ready = false;
   terrainPromise ??= TerrainMovementLoader.fromUrl(
     new URL('/terrain/manifest.json', workerScope.location.origin),
   );
   const loadedTerrain = await terrainPromise;
-  if (version !== initializeVersion) return;
+  if (runId !== activeRunId) return;
   terrain = loadedTerrain;
-  spottingRuntime ??= createSpottingRuntime(scenario, terrain);
+  sim = createSimulatorFromInitRequest(request, terrain);
+  const { scenario } = sim;
+  spottingRuntime = createSpottingRuntime(scenario, terrain);
   prepareViewshedCover(spottingRuntime, terrain.fullBounds(), 30);
   viewshedCache.clear();
-  sim = createSimulatorFromInitRequest(request, terrain);
   const endTick = (18 * 60 * 60) / scenario.clock.tickSeconds;
   const started = performance.now();
   sim.run(endTick);
   const runMilliseconds = performance.now() - started;
   fullSave = sim.save(true);
+  // The saved opening frame is already processed. Loading tick zero processes it again.
+  fullSave.keyframes = fullSave.keyframes?.filter((frame) => frame.tick !== 0);
   const events = [...sim.events()];
   const spottingEvents = [...sim.spottingEvents()];
   sim.load(fullSave, { useKeyframes: true, targetTick: request.tick });
-  send({ type: 'ready', state: sim.state(), events, spottingEvents, runMilliseconds });
+  ready = true;
+  send({ type: 'ready', runId, scenario, state: sim.state(), events, spottingEvents, runMilliseconds });
 }
 
-function seek(tick: number): void {
-  sim.load(fullSave, { useKeyframes: true, targetTick: tick });
-  send({ type: 'state', state: sim.state() });
-}
-
-function advance(tick: number): void {
-  if (tick < sim.state().tick) seek(tick);
-  else if (tick - sim.state().tick > 10) {
+function move(request: Extract<WorkerRequest, { type: 'advance' | 'seek' }>): void {
+  const { tick, runId, requestId } = request;
+  const delta = tick - sim.state().tick;
+  if (request.type === 'seek' || delta < 0 || delta > 10) {
     sim.load(fullSave, { useKeyframes: true, targetTick: tick });
-    send({ type: 'state', state: sim.state() });
-  }
-  else {
+  } else {
     sim.run(tick);
-    send({ type: 'state', state: sim.state() });
   }
+  send({ type: 'state', runId, requestId, state: sim.state() });
 }
 
-function viewshed(leaderId: string, atmosphericFactor: number): void {
+function viewshed(request: Extract<WorkerRequest, { type: 'viewshed' }>): void {
+  const { runId, leaderId, atmosphericFactor } = request;
+  const { scenario } = sim;
   const leader = scenario.leaders.find((item) => item.id === leaderId);
   if (!leader) throw new Error(`Unknown leader ${leaderId}`);
   const attached = sim.state().units.find((unit) => unit.id === leader.attachedToUnitId);
@@ -101,17 +104,26 @@ function viewshed(leaderId: string, atmosphericFactor: number): void {
   const milliseconds = performance.now() - started;
   const values = raster.values.slice();
   send({
-    type: 'viewshed', leaderId, tick: sim.state().tick,
+    type: 'viewshed', runId, leaderId, tick: sim.state().tick,
     width: raster.width, height: raster.height, values, milliseconds,
   }, [values.buffer]);
 }
 
 function handleRequest(request: WorkerRequest): void {
+  const reportError = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    send(request.type === 'advance' || request.type === 'seek'
+      ? { type: 'error', runId: request.runId, requestId: request.requestId, message }
+      : { type: 'error', runId: request.runId, message });
+  };
+  if (request.type === 'init') {
+    void initialize(request).catch(reportError);
+    return;
+  }
+  if (!ready || request.runId !== activeRunId) return;
   try {
-    if (request.type === 'init') void initialize(request).catch(reportError);
-    else if (request.type === 'seek') seek(request.tick);
-    else if (request.type === 'advance') advance(request.tick);
-    else viewshed(request.leaderId, request.atmosphericFactor);
+    if (request.type === 'viewshed') viewshed(request);
+    else move(request);
   } catch (error) {
     reportError(error);
   }
@@ -121,7 +133,3 @@ if (workerScope) workerScope.onmessage = (event: MessageEvent<WorkerRequest>): v
   const request = event.data;
   handleRequest(request);
 };
-
-function reportError(error: unknown): void {
-  send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
-}

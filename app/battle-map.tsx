@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import proj4 from 'proj4';
 
-import scenarioData from '../data/scenarios/little-bighorn-1876/scenario.json';
 import manifestData from '../data/terrain/little-bighorn-1876/manifest.json';
 import type { Scenario } from '../src/schema/scenario-schema';
 import type { SimEvent } from '../engine/src/events';
@@ -39,7 +38,6 @@ import {
   type ViewshedTransition,
 } from './lib/viewshed-presentation';
 
-const scenario = scenarioData as unknown as Scenario;
 const manifest = manifestData;
 const fullBounds = manifest.tiers.full.localBounds;
 
@@ -49,6 +47,8 @@ interface ContourFeature {
 }
 
 interface BattleMapProps {
+  runId?: number;
+  scenario: Scenario;
   state?: SimState;
   events: readonly SimEvent[];
   leaderId: string;
@@ -58,6 +58,10 @@ interface BattleMapProps {
 }
 
 interface MarkerHit {
+  runId?: number;
+  tick: number;
+  leaderId: string;
+  mode: BattleMapProps['mode'];
   unitId: string;
   x: number;
   y: number;
@@ -70,6 +74,10 @@ interface MarkerHit {
 interface TooltipState extends MarkerHit { left: number; top: number }
 
 interface EncounterHit {
+  runId?: number;
+  tick: number;
+  leaderId: string;
+  mode: BattleMapProps['mode'];
   engagementId: string;
   x: number;
   y: number;
@@ -112,7 +120,9 @@ function distance(left: ScreenPoint, right: ScreenPoint): number {
   return Math.hypot(right.x - left.x, right.y - left.y);
 }
 
-export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, viewshed }: BattleMapProps) {
+export function BattleMap({
+  runId, scenario, state, events, leaderId, mode, viewshedEnabled, viewshed,
+}: BattleMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewshedCanvasRef = useRef<HTMLCanvasElement>(null);
   const contoursRef = useRef<ContourFeature[]>([]);
@@ -132,6 +142,15 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
   const [scaleRuler, setScaleRuler] = useState<ScaleRuler>();
   const [viewportRevision, setViewportRevision] = useState(0);
   const [assetRevision, setAssetRevision] = useState(0);
+
+  const isCurrentTooltip = (
+    hit: { runId?: number; tick: number; leaderId: string; mode: BattleMapProps['mode'] },
+  ) => hit.runId === runId &&
+    hit.tick === state?.tick &&
+    hit.leaderId === leaderId &&
+    hit.mode === mode;
+  if (tooltip && !isCurrentTooltip(tooltip)) setTooltip(undefined);
+  if (encounterTooltip && !isCurrentTooltip(encounterTooltip)) setEncounterTooltip(undefined);
 
   useEffect(() => {
     const image = new Image();
@@ -416,6 +435,10 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
       context.restore();
       if (hitBounds && (projected.x < hitBounds.minimumX || projected.x >= hitBounds.maximumX)) return;
       markerHitsRef.current.push({
+        runId,
+        tick: state.tick,
+        leaderId,
+        mode,
         unitId: unit.id,
         x: projected.x,
         y: projected.y,
@@ -548,6 +571,10 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
         context.fill();
         context.stroke();
         encounterHitsRef.current.push({
+          runId,
+          tick: state.tick,
+          leaderId,
+          mode,
           engagementId: engagement.id,
           ...midpoint,
           tooltip: buildEncounterTooltip(scenario, engagement),
@@ -611,7 +638,7 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
     context.fillText('Little Bighorn', width - 22, 34);
     context.font = '9px system-ui';
     context.fillText('JUNE 25, 1876 · SCENARIO CLOCK', width - 22, 51);
-  }, [assetRevision, events, fallMarkersEnabled, leaderId, mode, state, view, viewportRevision]);
+  }, [assetRevision, events, fallMarkersEnabled, leaderId, mode, runId, scenario, state, view, viewportRevision]);
 
   useEffect(() => {
     const canvas = viewshedCanvasRef.current;
@@ -688,9 +715,11 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
   const hitAt = (point: ScreenPoint): MarkerHit | undefined => markerHitsRef.current
-    .find((marker) => Math.hypot(marker.x - point.x, marker.y - point.y) <= 12);
+    .find((marker) => isCurrentTooltip(marker) &&
+      Math.hypot(marker.x - point.x, marker.y - point.y) <= 12);
   const encounterAt = (point: ScreenPoint): EncounterHit | undefined => encounterHitsRef.current
-    .find((engagement) => Math.hypot(engagement.x - point.x, engagement.y - point.y) <= 11);
+    .find((engagement) => isCurrentTooltip(engagement) &&
+      Math.hypot(engagement.x - point.x, engagement.y - point.y) <= 11);
   const clearTooltips = () => { setTooltip(undefined); setEncounterTooltip(undefined); };
 
   useEffect(() => {
@@ -877,7 +906,7 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
         </div>
       )}
 
-      {tooltip && (
+      {tooltip && isCurrentTooltip(tooltip) && (
         <aside
           className={`unit-tooltip${tooltip.ghosted ? ' ghost-tooltip' : ''}`}
           style={{ left: tooltip.left, top: tooltip.top }}
@@ -900,7 +929,7 @@ export function BattleMap({ state, events, leaderId, mode, viewshedEnabled, view
           )}
         </aside>
       )}
-      {encounterTooltip && (
+      {encounterTooltip && isCurrentTooltip(encounterTooltip) && (
         <aside
           className="unit-tooltip encounter-tooltip"
           style={{ left: encounterTooltip.left, top: encounterTooltip.top }}

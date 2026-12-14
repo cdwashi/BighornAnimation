@@ -147,9 +147,14 @@ button { color: inherit; }
   padding: 18px 16px 12px;
   background: var(--paper);
   border-right: 1px solid var(--line);
-  overflow: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+.left-rail > * { flex-shrink: 0; }
+.left-rail :focus-visible, .timeline :focus-visible {
+  outline: 2px solid var(--us);
+  outline-offset: 1px;
 }
 
 .rail-tab {
@@ -197,8 +202,8 @@ select {
   padding: 0 6px;
 }
 
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
-.segmented button, .speed button {
+.segmented, .index-categories { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+.segmented button, .index-categories button, .speed button {
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
@@ -208,8 +213,8 @@ select {
   text-transform: uppercase;
   cursor: pointer;
 }
-.segmented button:last-child, .speed button:last-child { border-right: 0; }
-.segmented button[aria-pressed="true"] { background: var(--ink); color: var(--parchment); }
+.segmented button:last-child, .index-categories button:last-child, .speed button:last-child { border-right: 0; }
+.segmented button[aria-pressed="true"], .index-categories button[aria-pressed="true"] { background: var(--ink); color: var(--parchment); }
 .legend-copy { margin: 6px 0 14px; font: 10px/1.4 Georgia, serif; color: var(--muted); }
 .viewshed-toggle {
   width: 100%;
@@ -248,9 +253,16 @@ select {
   text-transform: uppercase;
 }
 .index-heading span:last-child { color: var(--muted); font-weight: 500; letter-spacing: 0; }
-.index-explainer { margin: 0; padding: 7px 2px; color: var(--muted); font: 9px/1.35 Georgia, serif; }
+.index-categories { margin-top: 7px; grid-template-columns: auto 1fr 1fr; }
+.index-categories button { text-transform: none; font-weight: 600; min-height: 28px; }
+.index-categories button:focus-visible { position: relative; }
+.index-categories button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--parchment);
+  outline-offset: -3px;
+}
+.index-explainer { margin: 0; padding: 7px 2px; color: #554e42; font: 11px/1.35 Georgia, serif; }
 .index-explainer b { color: var(--ink); font: 700 8px system-ui; letter-spacing: .08em; }
-.decision-list { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex: 1; }
+.decision-list { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex: 1; min-height: 110px; }
 .decision-list li { border-bottom: 1px solid rgba(48,43,35,.18); }
 .decision-list li.emergent { border-left: 3px solid var(--coalition); }
 .decision-list button {
@@ -260,14 +272,16 @@ select {
   background: transparent;
   text-align: left;
   display: grid;
-  grid-template-columns: 42px 54px 1fr;
+  grid-template-columns: 44px 54px minmax(0, 1fr);
   gap: 1px 6px;
   cursor: pointer;
 }
 .decision-list button:hover, .decision-list button[aria-current="true"] { background: rgba(45,40,33,.09); }
-.decision-list time { grid-row: 1 / 5; font: 11px Georgia, serif; color: var(--muted); }
-.decision-list strong { grid-column: 3; font: 11px/1.2 Georgia, serif; font-weight: 600; }
-.decision-list span, .decision-list small { grid-column: 2 / 4; font-size: 8px; color: var(--muted); }
+.decision-list button:focus-visible { outline-offset: -2px; }
+.decision-list time { grid-row: 1 / 5; font: 11px Georgia, serif; color: #554e42; }
+.decision-list strong { grid-column: 3; font: 600 12px/1.25 Georgia, serif; overflow-wrap: anywhere; }
+.decision-list time + strong { grid-column: 2 / 4; }
+.decision-list span, .decision-list small { grid-column: 2 / 4; font-size: 10px; color: #554e42; }
 .decision-list small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emergent strong { color: var(--coalition); }
 .decision-badge {
@@ -562,7 +576,7 @@ select {
   background: rgba(239,233,218,.97);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: 54px 64px 1fr 142px;
+  grid-template-columns: 54px 80px 1fr 142px;
   align-items: center;
   gap: 10px;
   padding: 7px 14px 5px;

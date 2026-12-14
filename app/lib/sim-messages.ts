@@ -1,6 +1,7 @@
 import type { SimEvent } from '../../engine/src/events';
 import type { SpottingEvent } from '../../engine/src/spotting';
 import type { SimState } from '../../engine/src/state';
+import type { Scenario } from '../../src/schema/scenario-schema';
 
 export type WorkerInitRequest = {
   type: 'init';
@@ -9,21 +10,23 @@ export type WorkerInitRequest = {
   variantIds: string[];
 };
 
-export type WorkerRequest =
+export type WorkerRequest = { runId: number } & (
   | WorkerInitRequest
-  | { type: 'seek'; tick: number }
-  | { type: 'advance'; tick: number }
-  | { type: 'viewshed'; leaderId: string; atmosphericFactor: number };
+  | { type: 'seek'; tick: number; requestId: number }
+  | { type: 'advance'; tick: number; requestId: number }
+  | { type: 'viewshed'; leaderId: string; atmosphericFactor: number }
+);
 
-export type WorkerResponse =
+export type WorkerResponse = { runId: number } & (
   | {
     type: 'ready';
+    scenario: Scenario;
     state: SimState;
     events: SimEvent[];
     spottingEvents: SpottingEvent[];
     runMilliseconds: number;
   }
-  | { type: 'state'; state: SimState }
+  | { type: 'state'; requestId: number; state: SimState }
   | {
     type: 'viewshed';
     leaderId: string;
@@ -33,4 +36,5 @@ export type WorkerResponse =
     values: Uint8ClampedArray;
     milliseconds: number;
   }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; requestId?: number }
+);
