@@ -22,6 +22,7 @@ assert more than the simulation knows.
 |---|---|
 | Split-view and POV visual enhancement pass | "All needs visual enhancements" — deeper artistic treatment than the M3-C contrast fix; M6 candidate first. |
 | Encounter vignettes (stylized) | If M4's encounter tooltips want emotional texture: clearly-stylized period-art illustrations (lithograph / Red Horse-pictograph aesthetic), unmistakably labeled as artist's impression, keyed to encounter type. The honest alternative to generated video. |
+| Company identification on hover (implemented in v1, D142) | In Reality and friendly Belief, hover shows the scenario roster’s company commander and the active scenario’s contingent (Custer, Reno, Benteen or Packs). The split Company C detachment stays with Custer, but its commander is Unknown. Enemy contacts and ghosts in Belief show neither field. |
 | (Chuck's further rendering suggestions) | Placeholder — to be itemized when delivered. |
 
 ## v3 / speculative (significant reservations recorded)

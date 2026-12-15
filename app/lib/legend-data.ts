@@ -18,6 +18,7 @@ export const STATE_LEGEND = [
   { symbol: 'scale', label: 'Scale ruler', detail: 'ground distance; changes with map zoom' },
   { symbol: 'terminal', label: 'Terminal marker', detail: 'destroyed at this position' },
   { symbol: 'ghost', label: 'Dashed ghost', detail: 'last-known, potentially stale position' },
+  { symbol: 'halo', label: 'POV halo', detail: 'selected observer’s current unit' },
   { symbol: 'light', label: 'Lit / shadow', detail: 'visible / masked terrain from this POV' },
   { symbol: 'viewshed', label: 'Viewshed switch', detail: 'shows or hides POV light and shadow' },
   { symbol: 'cluster', label: 'Fanned companies', detail: 'display-only offsets; tethers return to recorded positions' },

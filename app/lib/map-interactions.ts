@@ -1,6 +1,7 @@
 import type { Scenario } from '../../src/schema/scenario-schema';
 import type { SimState, UnitRuntime } from '../../engine/src/state';
 import { tickToWallClock } from '../../engine/src/clock';
+import { companyIdentity } from './company-identity';
 
 export interface ScreenPoint { x: number; y: number }
 export interface MapView { scale: number; translateX: number; translateY: number }
@@ -166,6 +167,8 @@ export function sliderFromSpeed(speed: number): number {
 export interface UnitTooltipContent {
   title: string;
   side: string;
+  companyCommander?: string;
+  contingent?: string;
   strength: string;
   formation: string;
   mounted: string;
@@ -180,8 +183,11 @@ export function buildUnitTooltip(
   state: SimState,
   unit: UnitRuntime,
   ghostLastSeenTick?: number,
+  beliefSideId?: string,
 ): UnitTooltipContent {
   const source = scenario.units[unit.unitIndex];
+  const showAssignment = ghostLastSeenTick === undefined &&
+    (beliefSideId === undefined || beliefSideId === source.sideId);
   const side = scenario.sides.find((candidate) => candidate.id === source.sideId);
   const activeOrder = unit.activeOrderId
     ? scenario.orders.find((order) => order.id === unit.activeOrderId)
@@ -197,6 +203,7 @@ export function buildUnitTooltip(
   return {
     title: source.name,
     side: side?.name ?? source.sideId,
+    ...(showAssignment && companyIdentity(scenario, source)),
     strength: `${Math.round(unit.strengthAvailable)} / ${Math.round(unit.strengthTotal)}`,
     formation: unit.formation.toLowerCase(),
     mounted: unit.mounted ? 'Mounted' : 'Dismounted',

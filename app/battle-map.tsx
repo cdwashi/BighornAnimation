@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import proj4 from 'proj4';
 
 import manifestData from '../data/terrain/little-bighorn-1876/manifest.json';
@@ -8,6 +8,7 @@ import type { Scenario } from '../src/schema/scenario-schema';
 import type { SimEvent } from '../engine/src/events';
 import type { SimState, UnitRuntime } from '../engine/src/state';
 import { FORMATION_LEGEND, STATE_LEGEND } from './lib/legend-data';
+import { observerHaloPoint } from './lib/pov-controls';
 import {
   buildEncounterTooltip,
   buildScaleRuler,
@@ -29,9 +30,23 @@ import {
   transformPoint,
   zoomMapView,
   type MapView,
+  type MarkerProjection,
   type ScreenPoint,
   type UnitTooltipContent,
 } from './lib/map-interactions';
+import {
+  focusMarkerView,
+  framedOffsetX,
+  isCurrentMapHit,
+  isMarkerDoubleTap,
+  mapHitsAt,
+  mapTooltipPosition,
+  viewportChanged,
+  type HitContext,
+  type HorizontalBounds,
+  type MarkerTarget,
+  type TapRecord,
+} from './lib/map-hit-priority';
 import {
   blendedViewshedValue,
   viewshedLayerPlan,
@@ -40,6 +55,8 @@ import {
 
 const manifest = manifestData;
 const fullBounds = manifest.tiers.full.localBounds;
+const haloOutline = '#382e1d';
+const haloColor = '#ffda69';
 
 interface ContourFeature {
   properties: { indexContour: boolean };
@@ -57,34 +74,33 @@ interface BattleMapProps {
   viewshed?: ViewshedTransition;
 }
 
-interface MarkerHit {
+interface MarkerHit extends MarkerTarget {
   runId?: number;
   tick: number;
   leaderId: string;
   mode: BattleMapProps['mode'];
+  viewportRevision: number;
   unitId: string;
-  x: number;
-  y: number;
   base: ScreenPoint;
+  paneBases: readonly MarkerProjection[];
   ghosted: boolean;
   clustered: boolean;
   tooltip: UnitTooltipContent;
 }
-
-interface TooltipState extends MarkerHit { left: number; top: number }
 
 interface EncounterHit {
   runId?: number;
   tick: number;
   leaderId: string;
   mode: BattleMapProps['mode'];
+  viewportRevision: number;
   engagementId: string;
   x: number;
   y: number;
   tooltip: EncounterTooltipContent;
 }
 
-interface EncounterTooltipState extends EncounterHit { left: number; top: number }
+type TooltipState = (MarkerHit | EncounterHit) & { point: ScreenPoint };
 
 interface RenderableMarker {
   unit: UnitRuntime;
@@ -92,6 +108,7 @@ interface RenderableMarker {
   y: number;
   ghosted: boolean;
   ghostLastSeenTick?: number;
+  beliefSideId?: string;
 }
 
 function localPoint(lat: number, lon: number): [number, number] {
@@ -104,6 +121,24 @@ function localPoint(lat: number, lon: number): [number, number] {
     easting - manifest.crs.localOrigin.easting,
     northing - manifest.crs.localOrigin.northing,
   ];
+}
+
+// A fixed geographic reference keeps playback, pan and zoom independent of unit movement.
+// Both terrain and the viewshed must start from exactly the same base projection.
+function mapFrame(canvas: HTMLCanvasElement, scenario: Scenario) {
+  const mapWidth = fullBounds.maxX - fullBounds.minX;
+  const mapHeight = fullBounds.maxY - fullBounds.minY;
+  const baseScale = Math.min(canvas.clientWidth / mapWidth, canvas.clientHeight / mapHeight);
+  const centered = (canvas.clientWidth - mapWidth * baseScale) / 2;
+  const offsetY = (canvas.clientHeight - mapHeight * baseScale) / 2;
+  const hill = scenario.terrain.landmarks.find(({ id }) => id === 'last-stand-hill')?.position;
+  const railWidth = parseFloat(getComputedStyle(canvas).getPropertyValue('--rail-width')) || 0;
+  const offsetX = hill ? framedOffsetX(
+    centered,
+    centered + (localPoint(hill.lat, hill.lon)[0] - fullBounds.minX) * baseScale,
+    railWidth,
+  ) : centered;
+  return { mapWidth, mapHeight, baseScale, offsetX, offsetY };
 }
 
 function formationGlyph(formation: UnitRuntime['formation']): string {
@@ -120,10 +155,25 @@ function distance(left: ScreenPoint, right: ScreenPoint): number {
   return Math.hypot(right.x - left.x, right.y - left.y);
 }
 
+function canvasCorridor(canvas: HTMLCanvasElement) {
+  const shell = canvas.closest('.battle-shell');
+  const bounds = canvas.getBoundingClientRect();
+  const rail = shell?.querySelector('.left-rail')?.getBoundingClientRect();
+  const panel = shell?.querySelector('.parameters-panel')?.getBoundingClientRect();
+  const losses = shell?.querySelector('.losses-panel.open')?.getBoundingClientRect();
+  const rightEdge = Math.min(panel?.left ?? bounds.right, losses?.left ?? bounds.right);
+  return {
+    bounds,
+    railRight: (rail?.right ?? bounds.left) - bounds.left,
+    panelLeft: rightEdge - bounds.left,
+  };
+}
+
 export function BattleMap({
   runId, scenario, state, events, leaderId, mode, viewshedEnabled, viewshed,
 }: BattleMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tooltipRef = useRef<HTMLElement>(null);
   const viewshedCanvasRef = useRef<HTMLCanvasElement>(null);
   const contoursRef = useRef<ContourFeature[]>([]);
   const imageRef = useRef<HTMLImageElement>();
@@ -131,26 +181,40 @@ export function BattleMap({
   const encounterHitsRef = useRef<EncounterHit[]>([]);
   const pointersRef = useRef(new Map<number, ScreenPoint>());
   const pointerMovedRef = useRef(false);
-  const lastTapRef = useRef<{ time: number; point: ScreenPoint }>();
+  const lastTapRef = useRef<TapRecord>();
   const mapPresetAppliedRef = useRef(false);
   const contactPresetAppliedRef = useRef(false);
   const [view, setView] = useState<MapView>(resetMapView());
-  const [tooltip, setTooltip] = useState<TooltipState>();
-  const [encounterTooltip, setEncounterTooltip] = useState<EncounterTooltipState>();
+  const [detail, setDetail] = useState<TooltipState>();
   const [legendOpen, setLegendOpen] = useState(false);
   const [fallMarkersEnabled, setFallMarkersEnabled] = useState(DEFAULT_FALL_MARKERS_ENABLED);
   const [scaleRuler, setScaleRuler] = useState<ScaleRuler>();
   const [viewportRevision, setViewportRevision] = useState(0);
   const [assetRevision, setAssetRevision] = useState(0);
 
-  const isCurrentTooltip = (
-    hit: { runId?: number; tick: number; leaderId: string; mode: BattleMapProps['mode'] },
-  ) => hit.runId === runId &&
-    hit.tick === state?.tick &&
-    hit.leaderId === leaderId &&
-    hit.mode === mode;
-  if (tooltip && !isCurrentTooltip(tooltip)) setTooltip(undefined);
-  if (encounterTooltip && !isCurrentTooltip(encounterTooltip)) setEncounterTooltip(undefined);
+  const currentHitContext: HitContext = {
+    runId,
+    tick: state?.tick,
+    leaderId,
+    mode,
+    viewportRevision,
+  };
+  const isCurrentTooltip = (hit: HitContext) => isCurrentMapHit(hit, currentHitContext);
+  if (detail && !isCurrentTooltip(detail)) setDetail(undefined);
+  const tooltip = detail && 'unitId' in detail ? detail : undefined;
+  const encounterTooltip = detail && 'engagementId' in detail ? detail : undefined;
+
+  useLayoutEffect(() => {
+    const card = tooltipRef.current;
+    const canvas = canvasRef.current;
+    if (!card || !canvas || !detail) return;
+    const { bounds, railRight, panelLeft } = canvasCorridor(canvas);
+    const { left, top } = mapTooltipPosition(
+      detail.point, card.getBoundingClientRect(), bounds, railRight, panelLeft,
+    );
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  }, [detail, viewportRevision]);
 
   useEffect(() => {
     const image = new Image();
@@ -171,7 +235,15 @@ export function BattleMap({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const observer = new ResizeObserver(() => setViewportRevision((revision) => revision + 1));
+    let size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    const observer = new ResizeObserver(() => {
+      const next = { width: canvas.clientWidth, height: canvas.clientHeight };
+      if (!viewportChanged(size, next)) return;
+      size = next;
+      lastTapRef.current = undefined;
+      setDetail(undefined);
+      setViewportRevision((revision) => revision + 1);
+    });
     observer.observe(canvas);
     return () => observer.disconnect();
   }, []);
@@ -188,22 +260,18 @@ export function BattleMap({
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const mapWidth = fullBounds.maxX - fullBounds.minX;
-    const mapHeight = fullBounds.maxY - fullBounds.minY;
-    const baseScale = Math.min(width / mapWidth, height / mapHeight);
+    const { mapWidth, mapHeight, baseScale, offsetX, offsetY } = mapFrame(canvas, scenario);
     const nextScaleRuler = buildScaleRuler(
       baseScale * view.scale,
       manifest.tiers.full.resolutionMeters,
     );
     setScaleRuler((current) => current?.groundMeters === nextScaleRuler.groundMeters &&
       current.screenPixels === nextScaleRuler.screenPixels ? current : nextScaleRuler);
-    const offsetX = (width - mapWidth * baseScale) / 2;
-    const offsetY = (height - mapHeight * baseScale) / 2;
     const baseScreen = (x: number, y: number): ScreenPoint => ({
       x: offsetX + (x - fullBounds.minX) * baseScale,
       y: offsetY + (fullBounds.maxY - y) * baseScale,
     });
-    if (!mapPresetAppliedRef.current) {
+    if (!mapPresetAppliedRef.current && width > 0 && height > 0) {
       const parameters = new URLSearchParams(window.location.search);
       const focusX = Number(parameters.get('focusX'));
       const focusY = Number(parameters.get('focusY'));
@@ -344,9 +412,10 @@ export function BattleMap({
     const drawUnit = (
       marker: RenderableMarker,
       base: ScreenPoint,
+      paneBases: readonly MarkerProjection[],
       displayPoint: ScreenPoint,
       clusterSize: number,
-      hitBounds?: { minimumX: number; maximumX: number },
+      hitBounds?: HorizontalBounds,
     ) => {
       if (!state) return;
       const { unit, ghosted, ghostLastSeenTick } = marker;
@@ -354,6 +423,7 @@ export function BattleMap({
       const side = scenario.sides.find((item) => item.id === source.sideId);
       const projected = displayPoint;
       const treatment = unitMarkerTreatment(unit);
+      const glyph = treatment.terminal ? 'terminal' : source.sideId === 'us-7th-cavalry' ? 'square' : 'diamond';
       context.save();
       context.globalAlpha = ghosted ? 0.4 : 0.94;
       context.strokeStyle = side?.color ?? '#222';
@@ -386,7 +456,7 @@ export function BattleMap({
         context.fill();
       }
       context.beginPath();
-      if (treatment.terminal) {
+      if (glyph === 'terminal') {
         context.setLineDash([]);
         context.arc(projected.x, projected.y, 5, 0, Math.PI * 2);
         context.stroke();
@@ -396,7 +466,7 @@ export function BattleMap({
         context.moveTo(projected.x + 3.5, projected.y - 3.5);
         context.lineTo(projected.x - 3.5, projected.y + 3.5);
         context.stroke();
-      } else if (source.sideId === 'us-7th-cavalry') {
+      } else if (glyph === 'square') {
         context.rect(projected.x - 5, projected.y - 5, 10, 10);
       } else {
         context.moveTo(projected.x, projected.y - 6);
@@ -439,20 +509,29 @@ export function BattleMap({
         tick: state.tick,
         leaderId,
         mode,
+        viewportRevision,
         unitId: unit.id,
+        glyph,
+        hitBounds,
+        paneBases,
         x: projected.x,
         y: projected.y,
         base,
         ghosted,
         clustered: clusterSize > 1,
-        tooltip: buildUnitTooltip(scenario, state, unit, ghostLastSeenTick),
+        tooltip: buildUnitTooltip(scenario, state, unit, ghostLastSeenTick, marker.beliefSideId),
       });
     };
 
     const drawMarkers = (
       markers: readonly RenderableMarker[],
-      hitBounds?: { minimumX: number; maximumX: number },
+      hitBounds?: HorizontalBounds,
     ) => {
+      const paneBases = markers.map((marker) => ({
+        id: marker.unit.id,
+        point: baseScreen(marker.x, marker.y),
+      }));
+      const baseById = new Map(paneBases.map((entry) => [entry.id, entry.point]));
       const projected = markers.map((marker) => ({
         id: marker.unit.id,
         point: screen(marker.x, marker.y),
@@ -473,13 +552,26 @@ export function BattleMap({
         context.arc(placement.point.x, placement.point.y, 1.2, 0, Math.PI * 2);
         context.fill();
       }
+      // Keep the ring under all marker glyphs and bars, inside this pane's clip.
+      const halo = observerHaloPoint(selectedLeader, state?.leaders, byId, layout);
+      if (halo) {
+        context.beginPath();
+        context.arc(halo.x, halo.y, 13.5, 0, Math.PI * 2);
+        context.strokeStyle = haloOutline;
+        context.lineWidth = 3.5;
+        context.stroke();
+        context.strokeStyle = haloColor;
+        context.lineWidth = 1.75;
+        context.stroke();
+      }
       context.restore();
       for (const placement of layout) {
         const marker = byId.get(placement.id);
         if (!marker) continue;
         drawUnit(
           marker,
-          baseScreen(marker.x, marker.y),
+          baseById.get(placement.id) ?? baseScreen(marker.x, marker.y),
+          paneBases,
           placement.displayPoint,
           placement.clusterSize,
           hitBounds,
@@ -500,7 +592,10 @@ export function BattleMap({
       state.units.forEach((unit) => {
         const source = scenario.units[unit.unitIndex];
         if (source.sideId === selectedLeader.sideId) {
-          markers.push({ unit, x: unit.position.x, y: unit.position.y, ghosted: false });
+          markers.push({
+            unit, x: unit.position.x, y: unit.position.y, ghosted: false,
+            beliefSideId: selectedLeader.sideId,
+          });
           return;
         }
         const contact = picture[unit.id];
@@ -512,6 +607,7 @@ export function BattleMap({
           y: contact.lastSeenPos.y,
           ghosted,
           ghostLastSeenTick: ghosted ? contact.lastSeenTick : undefined,
+          beliefSideId: selectedLeader.sideId,
         });
       });
       return markers;
@@ -575,12 +671,13 @@ export function BattleMap({
           tick: state.tick,
           leaderId,
           mode,
+          viewportRevision,
           engagementId: engagement.id,
           ...midpoint,
           tooltip: buildEncounterTooltip(scenario, engagement),
         });
       }
-      if (!contactPresetAppliedRef.current) {
+      if (!contactPresetAppliedRef.current && width > 0 && height > 0) {
         const requestedState = new URLSearchParams(window.location.search).get('contact');
         const requested = requestedState
           ? state.engagements.find((engagement) => engagement.active &&
@@ -591,11 +688,7 @@ export function BattleMap({
           : undefined;
         if (hit) {
           contactPresetAppliedRef.current = true;
-          setEncounterTooltip({
-            ...hit,
-            left: Math.min(hit.x + 14, width - 244),
-            top: Math.max(10, hit.y - 18),
-          });
+          setDetail({ ...hit, point: hit });
         }
       }
       context.strokeStyle = 'rgba(42,67,55,.72)';
@@ -692,11 +785,7 @@ export function BattleMap({
     }
     maskContext.putImageData(pixels, 0, 0);
 
-    const mapWidth = fullBounds.maxX - fullBounds.minX;
-    const mapHeight = fullBounds.maxY - fullBounds.minY;
-    const baseScale = Math.min(width / mapWidth, height / mapHeight);
-    const offsetX = (width - mapWidth * baseScale) / 2;
-    const offsetY = (height - mapHeight * baseScale) / 2;
+    const { mapWidth, mapHeight, baseScale, offsetX, offsetY } = mapFrame(canvas, scenario);
     const mapOrigin = transformPoint({ x: offsetX, y: offsetY }, view);
     context.globalCompositeOperation = 'destination-out';
     context.imageSmoothingEnabled = true;
@@ -708,19 +797,21 @@ export function BattleMap({
       mapHeight * baseScale * view.scale,
     );
     context.globalCompositeOperation = 'source-over';
-  }, [leaderId, view, viewshed, viewshedEnabled, viewportRevision]);
+  }, [leaderId, scenario, view, viewshed, viewshedEnabled, viewportRevision]);
 
   const canvasPoint = (event: React.MouseEvent<HTMLCanvasElement>): ScreenPoint => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
-  const hitAt = (point: ScreenPoint): MarkerHit | undefined => markerHitsRef.current
-    .find((marker) => isCurrentTooltip(marker) &&
-      Math.hypot(marker.x - point.x, marker.y - point.y) <= 12);
-  const encounterAt = (point: ScreenPoint): EncounterHit | undefined => encounterHitsRef.current
-    .find((engagement) => isCurrentTooltip(engagement) &&
-      Math.hypot(engagement.x - point.x, engagement.y - point.y) <= 11);
-  const clearTooltips = () => { setTooltip(undefined); setEncounterTooltip(undefined); };
+  const hitsAt = (point: ScreenPoint) => {
+    const canvas = canvasRef.current;
+    const bounds = canvas?.getBoundingClientRect();
+    const visible = (hit: MarkerHit | EncounterHit) => isCurrentTooltip(hit) && bounds &&
+      distance(hit, point) <= 12 &&
+      document.elementFromPoint(bounds.left + hit.x, bounds.top + hit.y) === canvas;
+    return mapHitsAt(point, markerHitsRef.current.filter(visible), encounterHitsRef.current.filter(visible));
+  };
+  const clearTooltips = () => setDetail(undefined);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -732,33 +823,27 @@ export function BattleMap({
         x: event.clientX - bounds.left,
         y: event.clientY - bounds.top,
       }));
-      setTooltip(undefined);
-      setEncounterTooltip(undefined);
+      lastTapRef.current = undefined;
+      setDetail(undefined);
     };
     canvas.addEventListener('wheel', handleWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', handleWheel);
   }, []);
 
-  const tooltipLeft = (point: ScreenPoint) => Math.min(
-    point.x + 14,
-    (canvasRef.current?.clientWidth ?? point.x + 250) - 244,
-  );
-  const showTooltip = (marker: MarkerHit, point: ScreenPoint) => {
-    setEncounterTooltip(undefined);
-    setTooltip({ ...marker, left: tooltipLeft(point), top: Math.max(10, point.y - 18) });
-  };
-  const showEncounterTooltip = (engagement: EncounterHit, point: ScreenPoint) => {
-    setTooltip(undefined);
-    setEncounterTooltip({
-      ...engagement,
-      left: tooltipLeft(point),
-      top: Math.max(10, point.y - 18),
-    });
-  };
   const focusMarker = (marker: MarkerHit) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    setView(focusMapView(marker.base, { width: canvas.clientWidth, height: canvas.clientHeight }));
+    const { railRight, panelLeft } = canvasCorridor(canvas);
+    setView(focusMarkerView(
+      { id: marker.unitId, base: marker.base, hitBounds: marker.hitBounds },
+      marker.paneBases,
+      {
+        viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
+        railRight,
+        panelLeft,
+      },
+    ));
+    lastTapRef.current = undefined;
     clearTooltips();
   };
 
@@ -772,14 +857,8 @@ export function BattleMap({
     const point = canvasPoint(event);
     const previous = pointersRef.current.get(event.pointerId);
     if (!previous) {
-      const encounter = encounterAt(point);
-      if (encounter) {
-        showEncounterTooltip(encounter, point);
-        return;
-      }
-      const marker = hitAt(point);
-      if (marker) showTooltip(marker, point);
-      else clearTooltips();
+      const { hover } = hitsAt(point);
+      setDetail(hover && { ...hover, point });
       return;
     }
     const pointers = pointersRef.current;
@@ -788,6 +867,7 @@ export function BattleMap({
       const deltaY = point.y - previous.y;
       if (Math.hypot(deltaX, deltaY) > 0) {
         pointerMovedRef.current = true;
+        lastTapRef.current = undefined;
         setView((current) => panMapView(current, deltaX, deltaY));
         clearTooltips();
       }
@@ -798,6 +878,7 @@ export function BattleMap({
         const nextCenter = { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 };
         const factor = distance(point, other) / Math.max(1, distance(previous, other));
         pointerMovedRef.current = true;
+        lastTapRef.current = undefined;
         setView((current) => zoomMapView(
           panMapView(current, nextCenter.x - previousCenter.x, nextCenter.y - previousCenter.y),
           factor,
@@ -812,17 +893,26 @@ export function BattleMap({
     const point = canvasPoint(event);
     pointersRef.current.delete(event.pointerId);
     if (!pointerMovedRef.current) {
-      const encounter = encounterAt(point);
-      if (encounter) showEncounterTooltip(encounter, point);
-      const marker = hitAt(point);
-      if (!encounter && marker) showTooltip(marker, point);
-      if (event.pointerType === 'touch' && marker) {
-        const now = performance.now();
-        const lastTap = lastTapRef.current;
-        if (lastTap && now - lastTap.time < 350 && distance(lastTap.point, point) < 24) {
-          focusMarker(marker);
+      const { marker, press } = hitsAt(point);
+      setDetail(press && { ...press, point });
+      if (event.pointerType === 'touch') {
+        if (!marker) {
           lastTapRef.current = undefined;
-        } else lastTapRef.current = { time: now, point };
+        } else {
+          const tap: TapRecord = {
+            time: performance.now(),
+            point,
+            unitId: marker.unitId,
+            pane: marker.hitBounds,
+            viewportRevision,
+          };
+          if (isMarkerDoubleTap(lastTapRef.current, tap)) {
+            focusMarker(marker);
+            lastTapRef.current = undefined;
+          } else {
+            lastTapRef.current = tap;
+          }
+        }
       }
     }
   };
@@ -837,9 +927,12 @@ export function BattleMap({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={(event) => pointersRef.current.delete(event.pointerId)}
-        onPointerLeave={() => { if (pointersRef.current.size === 0) clearTooltips(); }}
+        onPointerLeave={(event) => {
+          // A touch pointer leaves immediately on lift. Keep its selection until the next action.
+          if (event.pointerType !== 'touch' && pointersRef.current.size === 0) clearTooltips();
+        }}
         onDoubleClick={(event) => {
-          const marker = hitAt(canvasPoint(event));
+          const { marker } = hitsAt(canvasPoint(event));
           if (marker) focusMarker(marker);
         }}
       />
@@ -856,7 +949,7 @@ export function BattleMap({
       )}
 
       <div className="map-tools" aria-label="Map controls">
-        <button type="button" onClick={() => { setView(resetMapView()); clearTooltips(); }}>
+        <button type="button" onClick={() => { lastTapRef.current = undefined; setView(resetMapView()); clearTooltips(); }}>
           Reset view
         </button>
         <button
@@ -883,9 +976,20 @@ export function BattleMap({
             </dl>
             <p className="legend-heading">Map states</p>
             <dl>
+              <div>
+                <dt>Contact dot</dt>
+                <dd>Click or tap to inspect an encounter where markers overlap.</dd>
+              </div>
               {STATE_LEGEND.map((item) => (
                 <div key={item.label}>
-                  <dt><i className={`legend-symbol ${item.symbol}`} />{item.label}</dt>
+                  <dt>
+                    <i className={`legend-symbol ${item.symbol}`} style={item.symbol === 'halo' ? {
+                      width: 11, height: 11, marginRight: 9, borderRadius: '50%',
+                      border: `2px solid ${haloColor}`,
+                      boxShadow: `0 0 0 1px ${haloOutline}, inset 0 0 0 1px ${haloOutline}`,
+                    } : undefined} />
+                    {item.label}
+                  </dt>
                   <dd>{item.detail}</dd>
                 </div>
               ))}
@@ -908,13 +1012,26 @@ export function BattleMap({
 
       {tooltip && isCurrentTooltip(tooltip) && (
         <aside
+          ref={tooltipRef}
           className={`unit-tooltip${tooltip.ghosted ? ' ghost-tooltip' : ''}`}
-          style={{ left: tooltip.left, top: tooltip.top }}
           role="tooltip"
           data-unit-id={tooltip.unitId}
         >
           <strong>{tooltip.tooltip.title}</strong>
           <span>{tooltip.tooltip.side}</span>
+          {(tooltip.tooltip.companyCommander || tooltip.tooltip.contingent) && (
+            <section className="scenario-assignment">
+              <b>Scenario assignment</b>
+              <dl>
+                {tooltip.tooltip.companyCommander && (
+                  <div><dt>Commander</dt><dd>{tooltip.tooltip.companyCommander}</dd></div>
+                )}
+                {tooltip.tooltip.contingent && (
+                  <div><dt>Contingent</dt><dd>{tooltip.tooltip.contingent}</dd></div>
+                )}
+              </dl>
+            </section>
+          )}
           <dl>
             <div><dt>Strength</dt><dd>{tooltip.tooltip.strength}</dd></div>
             <div><dt>Formation</dt><dd>{tooltip.tooltip.formation}</dd></div>
@@ -931,8 +1048,8 @@ export function BattleMap({
       )}
       {encounterTooltip && isCurrentTooltip(encounterTooltip) && (
         <aside
+          ref={tooltipRef}
           className="unit-tooltip encounter-tooltip"
-          style={{ left: encounterTooltip.left, top: encounterTooltip.top }}
           role="tooltip"
           data-engagement-id={encounterTooltip.engagementId}
         >

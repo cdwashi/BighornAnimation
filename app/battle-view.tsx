@@ -245,8 +245,8 @@ export function BattleView() {
     }
   }, [category, events, runId, scenario]);
   const lossSummary = useMemo(() => state
-    ? buildLossSummary(scenario, state, events)
-    : { units: [], sides: [], total: 0 }, [events, scenario, state]);
+    ? buildLossSummary(scenario, state)
+    : { units: [], sides: [], total: 0 }, [scenario, state]);
   const excludedVariantIds = useMemo(() => deriveExcludedVariantIds(
     baseline.variants,
     simulationSelection.variantIds,
@@ -330,29 +330,33 @@ export function BattleView() {
           <i>{lossesOpen ? '−' : '+'}</i>
         </button>
         {lossesOpen && (
-          <div className="losses-body">
+          <div className="losses-body" role="region" aria-label="Losses by side and unit" tabIndex={0}>
             <div className="loss-side-totals">
               {lossSummary.sides.map((side) => (
-                <p key={side.sideId}><span>{side.sideName}</span><b>{side.losses}</b></p>
+                <p key={side.sideId} data-side-id={side.sideId}>
+                  <span>{side.sideName}</span>
+                  <b>{side.losses}</b>
+                  <span className="loss-split">
+                    <span className="loss-killed">{side.killed}</span> killed ·{' '}
+                    <span className="loss-wounded">{side.wounded}</span> wounded
+                  </span>
+                </p>
               ))}
             </div>
-            <p className="losses-pending">
-              Killed / wounded split pending the M5 model. Reserved blank columns do not mean zero.
-            </p>
-            <table>
+            <table aria-label="Unit losses">
               <thead>
                 <tr>
-                  <th>Unit</th><th>Losses</th>
-                  <th aria-disabled="true">Killed</th><th aria-disabled="true">Wounded</th>
+                  <th scope="col">Unit</th><th scope="col">Losses</th>
+                  <th scope="col">Killed</th><th scope="col">Wounded</th>
                 </tr>
               </thead>
               <tbody>
                 {lossSummary.units.map((unit) => (
-                  <tr key={unit.unitId}>
+                  <tr key={unit.unitId} data-unit-id={unit.unitId}>
                     <th scope="row">{unit.unitName}</th>
                     <td>{unit.losses}</td>
-                    <td className="reserved" aria-label="Pending M5" aria-disabled="true" />
-                    <td className="reserved" aria-label="Pending M5" aria-disabled="true" />
+                    <td>{unit.killed}</td>
+                    <td>{unit.wounded}</td>
                   </tr>
                 ))}
               </tbody>

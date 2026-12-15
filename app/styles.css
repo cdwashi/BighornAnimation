@@ -15,7 +15,7 @@ body { background: var(--parchment); color: var(--ink); font-family: system-ui, 
 button, select, input { font: inherit; }
 button { color: inherit; }
 
-.battle-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+.battle-shell { --rail-width: 292px; position: relative; width: 100vw; height: 100vh; overflow: hidden; }
 .map-stage { position: relative; width: 100%; height: calc(100% - 58px); overflow: hidden; }
 .battle-map {
   display: block;
@@ -106,7 +106,8 @@ button { color: inherit; }
 .unit-tooltip {
   position: absolute;
   z-index: 4;
-  width: 230px;
+  width: min(244px, calc(100% - 16px));
+  overflow-wrap: anywhere;
   border: 1px solid rgba(48,43,35,.58);
   background: rgba(239,233,218,.98);
   padding: 9px 10px;
@@ -116,10 +117,13 @@ button { color: inherit; }
 .unit-tooltip > strong { display: block; font: 14px/1.15 Georgia, serif; }
 .unit-tooltip > span { display: block; margin: 2px 0 7px; color: var(--muted); font-size: 9px; }
 .unit-tooltip dl { margin: 0; }
-.unit-tooltip dl > div { display: grid; grid-template-columns: 62px 1fr; gap: 5px; }
+.unit-tooltip dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 5px; }
 .unit-tooltip dt, .unit-tooltip dd { margin: 0; font-size: 9px; line-height: 1.45; }
 .unit-tooltip dt { color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .unit-tooltip dd { text-transform: capitalize; }
+.scenario-assignment { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.scenario-assignment b { display: block; margin-bottom: 2px; font-size: 10px; }
+.scenario-assignment dd { text-transform: none; }
 .unit-tooltip p { margin: 7px 0 0; padding-top: 6px; border-top: 1px dashed var(--line); font: 10px/1.35 Georgia, serif; }
 .ghost-tooltip { border-style: dashed; }
 .encounter-tooltip { border-top: 3px double rgba(92,50,38,.72); }
@@ -143,7 +147,7 @@ button { color: inherit; }
 .left-rail {
   position: absolute;
   inset: 0 auto 58px 0;
-  width: 292px;
+  width: var(--rail-width);
   padding: 18px 16px 12px;
   background: var(--paper);
   border-right: 1px solid var(--line);
@@ -160,7 +164,7 @@ button { color: inherit; }
 .rail-tab {
   position: absolute;
   z-index: 3;
-  left: 292px;
+  left: var(--rail-width);
   top: 18px;
   width: 24px;
   height: 34px;
@@ -537,7 +541,11 @@ select {
   border: 1px solid var(--line);
   background: var(--paper);
 }
-.losses-panel.open { width: 390px; }
+.battle-shell { --losses-room: min(520px, calc(50vh - 66px)); }
+.losses-panel.open { width: min(390px, calc(100% - 28px)); }
+/* Share the right column while the ledger is open. Keep both panels scrollable. */
+.losses-panel.open + .parameters-panel { max-height: calc(100% - 132px - var(--losses-room)); }
+.losses-panel :focus-visible { outline: 2px solid var(--us); outline-offset: -2px; }
 .losses-heading {
   width: 100%;
   height: 30px;
@@ -558,16 +566,32 @@ select {
 }
 .losses-heading b { color: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums; }
 .losses-heading i { font-style: normal; text-align: right; }
-.losses-body { max-height: min(520px, calc(100vh - 150px)); overflow-y: auto; border-top: 1px solid var(--line); padding: 8px 9px 10px; }
-.loss-side-totals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.loss-side-totals p { margin: 0; padding: 5px 6px; border: 1px solid rgba(48,43,35,.18); display: flex; justify-content: space-between; gap: 8px; font-size: 8px; color: var(--muted); }
-.loss-side-totals b { color: var(--ink); font-size: 10px; }
-.losses-pending { margin: 7px 0; color: var(--muted); font: italic 9px/1.35 Georgia, serif; }
-.losses-body table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.losses-body th, .losses-body td { padding: 3px 4px; border-top: 1px solid rgba(48,43,35,.14); font-size: 8px; text-align: right; font-variant-numeric: tabular-nums; }
-.losses-body thead th { color: var(--muted); font-size: 7px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.losses-body th:first-child { width: 49%; text-align: left; font-weight: 500; }
-.losses-body .reserved { background: repeating-linear-gradient(-45deg, transparent, transparent 3px, rgba(48,43,35,.05) 3px, rgba(48,43,35,.05) 4px); }
+.losses-body {
+  max-height: var(--losses-room);
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  padding: 0 9px 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: var(--parchment);
+}
+.loss-side-totals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding-top: 8px; margin-bottom: 8px; }
+.loss-side-totals p {
+  margin: 0;
+  padding: 5px 6px;
+  border: 1px solid rgba(48,43,35,.18);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 4px;
+  align-items: baseline;
+}
+.loss-side-totals b { font-size: 12px; }
+.loss-split { grid-column: 1 / -1; font-size: 10px; }
+.losses-body table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.losses-body th, .losses-body td { padding: 3px 4px; border-top: 1px solid rgba(48,43,35,.14); text-align: right; }
+.losses-body thead th { position: sticky; top: 0; background: var(--parchment); font-size: 10px; }
+.losses-body th:first-child { width: 45%; text-align: left; overflow-wrap: anywhere; }
+.losses-body tbody th { font-weight: 500; }
 
 .timeline {
   position: absolute;
@@ -603,8 +627,7 @@ select {
 .speed-cap { color: #795b37; font: 7px/1 system-ui; letter-spacing: .04em; text-transform: uppercase; text-align: right; }
 
 @media (max-width: 850px) {
-  .left-rail { width: 250px; }
+  .battle-shell { --rail-width: 250px; }
   .parameters-panel { width: min(350px, calc(100% - 28px)); }
   .map-tools { right: 378px; }
-  .rail-tab { left: 250px; }
 }

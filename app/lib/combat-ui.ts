@@ -129,17 +129,21 @@ export function buildEncounterTooltip(
   };
 }
 
-export interface LossRow {
+interface LossCounts {
+  losses: number;
+  killed: number;
+  wounded: number;
+}
+
+export interface LossRow extends LossCounts {
   unitId: string;
   unitName: string;
   sideId: string;
-  losses: number;
 }
 
-export interface LossSideTotal {
+export interface LossSideTotal extends LossCounts {
   sideId: string;
   sideName: string;
-  losses: number;
 }
 
 export interface LossSummary {
@@ -148,36 +152,37 @@ export interface LossSummary {
   total: number;
 }
 
+// Keep the legacy event argument for callers with a full playback log. Only the
+// current state includes both terminal losses and reclassified wounded.
 export function buildLossSummary(
   scenario: Scenario,
   state: SimState,
-  events: readonly SimEvent[],
-): LossSummary {
-  const eventLosses = new Map<string, number>();
-  for (const event of events) {
-    if (event.tick > state.tick || event.type !== 'casualty-resolution' ||
-      !event.targetUnitId || !event.casualties) continue;
-    eventLosses.set(event.targetUnitId,
-      (eventLosses.get(event.targetUnitId) ?? 0) + event.casualties);
-  }
+  events?: readonly SimEvent[],
+): LossSummary;
+export function buildLossSummary(scenario: Scenario, state: SimState): LossSummary {
   const units = state.units.map((unit): LossRow => {
     const source = scenario.units[unit.unitIndex];
     return {
       unitId: unit.id,
       unitName: source.name,
       sideId: source.sideId,
-      // Destruction can close the conservation ledger after the last fire event.
-      losses: Math.max(eventLosses.get(unit.id) ?? 0, unit.casualties),
+      losses: unit.casualties,
+      killed: unit.killed,
+      wounded: unit.wounded,
     };
   }).filter((row) => row.losses > 0)
     .sort((left, right) => left.sideId.localeCompare(right.sideId) ||
       right.losses - left.losses || left.unitName.localeCompare(right.unitName));
-  const sides = scenario.sides.map((side): LossSideTotal => ({
-    sideId: side.id,
-    sideName: side.name,
-    losses: units.filter((row) => row.sideId === side.id)
-      .reduce((sum, row) => sum + row.losses, 0),
-  }));
+  const sides = scenario.sides.map((side): LossSideTotal => {
+    const counts = { losses: 0, killed: 0, wounded: 0 };
+    for (const row of units) {
+      if (row.sideId !== side.id) continue;
+      counts.losses += row.losses;
+      counts.killed += row.killed;
+      counts.wounded += row.wounded;
+    }
+    return { sideId: side.id, sideName: side.name, ...counts };
+  });
   return { units, sides, total: sides.reduce((sum, side) => sum + side.losses, 0) };
 }
 
