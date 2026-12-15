@@ -67,6 +67,7 @@ export function BattleView() {
   const [railOpen, setRailOpen] = useState(true);
   const [indexOpen, setIndexOpen] = useState(false);
   const [lossesOpen, setLossesOpen] = useState(false);
+  const [parametersOpen, setParametersOpen] = useState(true);
   const [category, setCategory] = useState<typeof categories[number]>('Decisions');
   const [selectedEvent, setSelectedEvent] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -125,6 +126,7 @@ export function BattleView() {
       }
       if (parameters.get('rail') === 'closed') setRailOpen(false);
       if (parameters.get('losses') === 'open') setLossesOpen(true);
+      if (parameters.get('parameters') === 'collapsed') setParametersOpen(false);
     });
     const worker = new Worker(new URL('./sim-worker.ts', import.meta.url), { type: 'module' });
     workerRef.current = worker;
@@ -316,6 +318,9 @@ export function BattleView() {
         mode={mode}
         viewshedEnabled={Boolean(run && viewshedEnabled && selectedLeader)}
         viewshed={viewshedTransition}
+        railOpen={railOpen}
+        lossesOpen={lossesOpen}
+        parametersOpen={parametersOpen}
       />
 
       <aside className={`losses-panel${lossesOpen ? ' open' : ''}`} aria-label="losses">
@@ -365,7 +370,12 @@ export function BattleView() {
         )}
       </aside>
 
-      <aside className="parameters-panel" aria-label="Simulation parameters">
+      <aside
+        id="parameters-panel"
+        className="parameters-panel"
+        aria-label="Simulation parameters"
+        hidden={!parametersOpen}
+      >
         <header>
           <div>
             <p>MEASURED WORLDS</p>
@@ -451,6 +461,16 @@ export function BattleView() {
           Reset to baseline
         </button>
       </aside>
+      <button
+        className="parameters-tab"
+        type="button"
+        aria-controls="parameters-panel"
+        aria-expanded={parametersOpen}
+        aria-label={parametersOpen ? 'Collapse parameters' : 'Open parameters'}
+        onClick={() => setParametersOpen((open) => !open)}
+      >
+        {parametersOpen ? '›' : '‹'}
+      </button>
 
       <button
         className="rail-tab"

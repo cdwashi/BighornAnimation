@@ -17,7 +17,7 @@ export const STATE_LEGEND = [
   { symbol: 'fall', label: 'Fall markers', detail: 'cumulative losses; weighted at low zoom' },
   { symbol: 'scale', label: 'Scale ruler', detail: 'ground distance; changes with map zoom' },
   { symbol: 'terminal', label: 'Terminal marker', detail: 'destroyed at this position' },
-  { symbol: 'ghost', label: 'Dashed ghost', detail: 'last-known, potentially stale position' },
+  { symbol: 'ghost', label: 'Dashed ghost', detail: 'last-known position; live details unknown' },
   { symbol: 'halo', label: 'POV halo', detail: 'selected observer’s current unit' },
   { symbol: 'light', label: 'Lit / shadow', detail: 'visible / masked terrain from this POV' },
   { symbol: 'viewshed', label: 'Viewshed switch', detail: 'shows or hides POV light and shadow' },

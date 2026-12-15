@@ -33,6 +33,22 @@ button { color: inherit; }
 }
 .battle-map:active { cursor: grabbing; }
 
+/* DOM title, kept left of the parameters panel and its tab in both panel states. */
+.map-title {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 438px;
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+  color: rgba(39,34,28,.84);
+}
+.map-title[data-parameters-open="false"] { right: 52px; }
+.map-title p { margin: 0; }
+.map-title-name { font: 19px/1.1 Georgia, serif; }
+.map-title-clock { margin-top: 3px; font: 8.5px/1.2 system-ui, sans-serif; }
+
 .map-tools {
   position: absolute;
   z-index: 2;
@@ -97,7 +113,7 @@ button { color: inherit; }
 .legend-symbol.fall { width: 4px; height: 8px; margin-left: 8px; margin-right: 11px; border: 1px solid var(--ink); background: var(--parchment); }
 .legend-symbol.scale { height: 7px; border: 1px solid var(--ink); border-top: 0; }
 .legend-symbol.terminal { border: 1px solid var(--ink); border-radius: 50%; background: linear-gradient(45deg, transparent 44%, var(--ink) 45%, var(--ink) 55%, transparent 56%); }
-.legend-symbol.ghost { border: 1px dashed var(--coalition); opacity: .45; }
+.legend-symbol.ghost { width: 11px; height: 11px; border: 1px dashed var(--ink); border-radius: 50%; opacity: .45; }
 .legend-symbol.light { background: #ddd3bd; border-right: 7px solid #65635c; }
 .legend-symbol.viewshed { border: 1px solid var(--ink); background: rgba(48,43,35,.16); }
 .legend-symbol.cluster { height: 6px; border-bottom: 2px dotted var(--ink); }
@@ -321,6 +337,20 @@ select {
   border: 1px solid var(--line);
   background: var(--paper);
 }
+.parameters-tab {
+  position: absolute;
+  z-index: 3;
+  top: 18px;
+  right: 404px;
+  width: 24px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  background: var(--paper);
+  cursor: pointer;
+}
+.parameters-tab[aria-expanded="false"] { right: 14px; border-right: 1px solid var(--line); }
+.parameters-tab:focus-visible { outline: 2px solid var(--us); outline-offset: 1px; }
 .parameters-panel > header {
   display: flex;
   align-items: center;
@@ -626,8 +656,29 @@ select {
 .speed input { width: 100%; margin: 0; accent-color: var(--ink); }
 .speed-cap { color: #795b37; font: 7px/1 system-ui; letter-spacing: .04em; text-transform: uppercase; text-align: right; }
 
+/* Between 851px and 960px the expanded-panel title would overlap the rail tab and open rail. */
+@media (max-width: 960px) {
+  .map-title[data-parameters-open="true"] { display: none; }
+}
 @media (max-width: 850px) {
   .battle-shell { --rail-width: 250px; }
   .parameters-panel { width: min(350px, calc(100% - 28px)); }
   .map-tools { right: 378px; }
+  /* The tab sits above the panel at the right edge, clear of the rail and its tab. */
+  .parameters-tab, .parameters-tab[aria-expanded="false"] {
+    top: 14px;
+    right: 14px;
+    width: 28px;
+    height: 28px;
+    border-right: 1px solid var(--line);
+  }
+  .parameters-panel { top: 44px; max-height: calc(100% - 162px); }
+  .losses-panel.open + .parameters-panel { max-height: calc(100% - 162px - var(--losses-room)); }
+  /* No room beside the expanded narrow panel: show the title only while it is collapsed. */
+  .map-title { z-index: 0; }
+  .map-title[data-parameters-open="true"] { display: none; }
+}
+/* Below 30rem the open rail leaves no room for the collapsed-panel title either. */
+@media (max-width: 30rem) {
+  .battle-shell:has(.left-rail) .map-title { display: none; }
 }

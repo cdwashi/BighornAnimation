@@ -32,13 +32,13 @@ import {
   type MapView,
   type MarkerProjection,
   type ScreenPoint,
-  type UnitTooltipContent,
 } from './lib/map-interactions';
 import {
   focusMarkerView,
   framedOffsetX,
   isCurrentMapHit,
   isMarkerDoubleTap,
+  mapCorridor,
   mapHitsAt,
   mapTooltipPosition,
   viewportChanged,
@@ -47,6 +47,26 @@ import {
   type MarkerTarget,
   type TapRecord,
 } from './lib/map-hit-priority';
+import {
+  beliefMarkers,
+  GHOST_MARKER,
+  markerPerspective,
+  perspectiveEncounters,
+  perspectiveEvents,
+  perspectivePanes,
+  realityMarkers,
+  redactUnitTooltip,
+  type PerspectiveMarker,
+  type PerspectivePane,
+  type PerspectiveTooltipContent,
+} from './lib/perspective-view';
+import {
+  layoutLabels,
+  MAP_LABEL_LANDMARK_IDS,
+  markerObstacle,
+  type LabelRect,
+  type LabelRequest,
+} from './lib/label-layout';
 import {
   blendedViewshedValue,
   viewshedLayerPlan,
@@ -72,6 +92,9 @@ interface BattleMapProps {
   mode: 'reality' | 'belief' | 'split';
   viewshedEnabled: boolean;
   viewshed?: ViewshedTransition;
+  railOpen: boolean;
+  lossesOpen: boolean;
+  parametersOpen: boolean;
 }
 
 interface MarkerHit extends MarkerTarget {
@@ -85,7 +108,7 @@ interface MarkerHit extends MarkerTarget {
   paneBases: readonly MarkerProjection[];
   ghosted: boolean;
   clustered: boolean;
-  tooltip: UnitTooltipContent;
+  tooltip: PerspectiveTooltipContent;
 }
 
 interface EncounterHit {
@@ -97,19 +120,17 @@ interface EncounterHit {
   engagementId: string;
   x: number;
   y: number;
+  hitBounds?: HorizontalBounds;
   tooltip: EncounterTooltipContent;
 }
 
-type TooltipState = (MarkerHit | EncounterHit) & { point: ScreenPoint };
+type TooltipState = (MarkerHit | EncounterHit) & { point: ScreenPoint; pinned?: boolean };
 
-interface RenderableMarker {
-  unit: UnitRuntime;
-  x: number;
-  y: number;
-  ghosted: boolean;
-  ghostLastSeenTick?: number;
-  beliefSideId?: string;
-}
+/** UI chrome that covers the map; landmark labels stay clear of every visible one. */
+const CHROME_SELECTORS = [
+  '.left-rail', '.rail-tab', '.parameters-panel', '.parameters-tab', '.losses-panel',
+  '.map-tools', '.map-title',
+] as const;
 
 function localPoint(lat: number, lon: number): [number, number] {
   const [easting, northing] = proj4(
@@ -155,22 +176,50 @@ function distance(left: ScreenPoint, right: ScreenPoint): number {
   return Math.hypot(right.x - left.x, right.y - left.y);
 }
 
+/** Client rect of a shown element in the map's shell; hidden or zero-area elements are absent. */
+function visibleRect(canvas: HTMLCanvasElement, selector: string): DOMRect | undefined {
+  const scope: ParentNode = canvas.closest('.battle-shell') ?? document;
+  const element = scope.querySelector(selector);
+  if (!element || element.closest('[hidden]')) return undefined;
+  const rect = element.getBoundingClientRect();
+  return rect.width <= 0 || rect.height <= 0 ? undefined : rect;
+}
+
+/** Canvas-local corridor between the rail and whichever right-hand panels are shown. */
 function canvasCorridor(canvas: HTMLCanvasElement) {
-  const shell = canvas.closest('.battle-shell');
   const bounds = canvas.getBoundingClientRect();
-  const rail = shell?.querySelector('.left-rail')?.getBoundingClientRect();
-  const panel = shell?.querySelector('.parameters-panel')?.getBoundingClientRect();
-  const losses = shell?.querySelector('.losses-panel.open')?.getBoundingClientRect();
-  const rightEdge = Math.min(panel?.left ?? bounds.right, losses?.left ?? bounds.right);
   return {
     bounds,
-    railRight: (rail?.right ?? bounds.left) - bounds.left,
-    panelLeft: rightEdge - bounds.left,
+    ...mapCorridor({
+      canvas: bounds,
+      rail: visibleRect(canvas, '.left-rail'),
+      panel: visibleRect(canvas, '.parameters-panel'),
+      losses: visibleRect(canvas, '.losses-panel.open'),
+    }),
   };
+}
+
+/** Canvas-local rects of the visible UI chrome. */
+function chromeObstacles(canvas: HTMLCanvasElement): LabelRect[] {
+  const bounds = canvas.getBoundingClientRect();
+  return CHROME_SELECTORS.flatMap((selector) => {
+    const rect = visibleRect(canvas, selector);
+    return rect ? [{
+      left: rect.left - bounds.left,
+      top: rect.top - bounds.top,
+      right: rect.right - bounds.left,
+      bottom: rect.bottom - bounds.top,
+    }] : [];
+  });
+}
+
+function positiveOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 export function BattleMap({
   runId, scenario, state, events, leaderId, mode, viewshedEnabled, viewshed,
+  railOpen, lossesOpen, parametersOpen,
 }: BattleMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tooltipRef = useRef<HTMLElement>(null);
@@ -214,7 +263,8 @@ export function BattleMap({
     );
     card.style.left = `${left}px`;
     card.style.top = `${top}px`;
-  }, [detail, viewportRevision]);
+    // Chrome toggles move the corridor: reposition an open tooltip rather than dismiss it.
+  }, [detail, viewportRevision, railOpen, lossesOpen, parametersOpen]);
 
   useEffect(() => {
     const image = new Image();
@@ -365,9 +415,17 @@ export function BattleMap({
     }
     context.globalAlpha = 1;
 
-    if (fallMarkersEnabled && state) {
+    markerHitsRef.current = [];
+    encounterHitsRef.current = [];
+    const selectedLeader = scenario.leaders.find((leader) => leader.id === leaderId);
+    const beliefSideId = selectedLeader?.sideId;
+    const entityPosition = (id: string) => state?.units.find((unit) => unit.id === id)?.position ??
+      state?.couriers.find((courier) => courier.id === id)?.position;
+
+    const drawFalls = (scopedEvents: readonly SimEvent[]) => {
+      if (!fallMarkersEnabled || !state) return;
       const falls = clusterFallMarkers(
-        positionedLosses(state, events),
+        positionedLosses(state, scopedEvents),
         (point) => screen(point.x, point.y),
         view.scale,
       );
@@ -404,13 +462,10 @@ export function BattleMap({
         }
       }
       context.restore();
-    }
+    };
 
-    markerHitsRef.current = [];
-    encounterHitsRef.current = [];
-    const selectedLeader = scenario.leaders.find((leader) => leader.id === leaderId);
     const drawUnit = (
-      marker: RenderableMarker,
+      marker: PerspectiveMarker,
       base: ScreenPoint,
       paneBases: readonly MarkerProjection[],
       displayPoint: ScreenPoint,
@@ -423,86 +478,99 @@ export function BattleMap({
       const side = scenario.sides.find((item) => item.id === source.sideId);
       const projected = displayPoint;
       const treatment = unitMarkerTreatment(unit);
-      const glyph = treatment.terminal ? 'terminal' : source.sideId === 'us-7th-cavalry' ? 'square' : 'diamond';
-      context.save();
-      context.globalAlpha = ghosted ? 0.4 : 0.94;
-      context.strokeStyle = side?.color ?? '#222';
-      context.fillStyle = side?.color ?? '#222';
-      context.lineWidth = treatment.morale === 'ROUTED' ? 1.8 : ghosted ? 1.7 : 1.2;
-      context.setLineDash(ghosted ? [4, 3] :
-        treatment.morale === 'SHAKEN' ? [2, 2] :
-          treatment.morale === 'BROKEN' ? [4, 2] : []);
-      const facingX = Math.cos(unit.facingRadians);
-      const facingY = -Math.sin(unit.facingRadians);
-      if (treatment.fleeing) {
-        context.setLineDash([]);
-        context.globalAlpha *= 0.7;
-        for (let trail = 0; trail < 3; trail += 1) {
-          const back = 9 + trail * 4;
-          const lateral = (trail - 1) * 2.3;
-          const x = projected.x - facingX * back - facingY * lateral;
-          const y = projected.y - facingY * back + facingX * lateral;
-          context.beginPath();
-          context.moveTo(x, y);
-          context.lineTo(x - facingX * (4 + trail), y - facingY * (4 + trail));
-          context.stroke();
-        }
-        context.globalAlpha = ghosted ? 0.4 : 0.94;
+      const glyph: MarkerTarget['glyph'] = ghosted ? 'ghost'
+        : treatment.terminal ? 'terminal' : source.sideId === 'us-7th-cavalry' ? 'square' : 'diamond';
+      if (ghosted) {
+        // A last-known position only: one neutral dashed ring, no live treatment at all.
+        context.save();
+        context.globalAlpha = GHOST_MARKER.alpha;
+        context.strokeStyle = GHOST_MARKER.ink;
+        context.lineWidth = GHOST_MARKER.lineWidth;
+        context.setLineDash([...GHOST_MARKER.dash]);
         context.beginPath();
-        context.moveTo(projected.x + facingX * 11, projected.y + facingY * 11);
-        context.lineTo(projected.x + facingX * 5 - facingY * 3, projected.y + facingY * 5 + facingX * 3);
-        context.lineTo(projected.x + facingX * 5 + facingY * 3, projected.y + facingY * 5 - facingX * 3);
-        context.closePath();
-        context.fill();
-      }
-      context.beginPath();
-      if (glyph === 'terminal') {
-        context.setLineDash([]);
-        context.arc(projected.x, projected.y, 5, 0, Math.PI * 2);
+        context.arc(projected.x, projected.y, GHOST_MARKER.radius, 0, Math.PI * 2);
         context.stroke();
-        context.beginPath();
-        context.moveTo(projected.x - 3.5, projected.y - 3.5);
-        context.lineTo(projected.x + 3.5, projected.y + 3.5);
-        context.moveTo(projected.x + 3.5, projected.y - 3.5);
-        context.lineTo(projected.x - 3.5, projected.y + 3.5);
-        context.stroke();
-      } else if (glyph === 'square') {
-        context.rect(projected.x - 5, projected.y - 5, 10, 10);
+        context.restore();
       } else {
-        context.moveTo(projected.x, projected.y - 6);
-        context.lineTo(projected.x + 6, projected.y);
-        context.lineTo(projected.x, projected.y + 6);
-        context.lineTo(projected.x - 6, projected.y);
-        context.closePath();
-      }
-      if (!treatment.terminal) {
-        if (!ghosted) context.fill();
-        context.stroke();
-        if (treatment.morale === 'BROKEN') {
-          context.setLineDash([]);
-          context.beginPath();
-          context.arc(projected.x, projected.y, 8, -Math.PI * 0.8, Math.PI * 0.3);
-          context.stroke();
-        }
-        context.fillStyle = ghosted ? side?.color ?? '#222' : '#f4eddc';
-        context.font = 'bold 8px system-ui';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillText(formationGlyph(unit.formation), projected.x, projected.y - 0.5);
-      }
-      if (!ghosted && treatment.strengthBar) {
-        context.setLineDash([]);
-        context.fillStyle = 'rgba(28,25,21,.35)';
-        context.fillRect(projected.x - 6, projected.y + 8, 12, 2);
+        context.save();
+        context.globalAlpha = 0.94;
+        context.strokeStyle = side?.color ?? '#222';
         context.fillStyle = side?.color ?? '#222';
-        context.fillRect(
-          projected.x - 6,
-          projected.y + 8,
-          12 * unit.strengthAvailable / Math.max(1, unit.strengthTotal),
-          2,
-        );
+        context.lineWidth = treatment.morale === 'ROUTED' ? 1.8 : 1.2;
+        context.setLineDash(treatment.morale === 'SHAKEN' ? [2, 2] :
+          treatment.morale === 'BROKEN' ? [4, 2] : []);
+        const facingX = Math.cos(unit.facingRadians);
+        const facingY = -Math.sin(unit.facingRadians);
+        if (treatment.fleeing) {
+          context.setLineDash([]);
+          context.globalAlpha *= 0.7;
+          for (let trail = 0; trail < 3; trail += 1) {
+            const back = 9 + trail * 4;
+            const lateral = (trail - 1) * 2.3;
+            const x = projected.x - facingX * back - facingY * lateral;
+            const y = projected.y - facingY * back + facingX * lateral;
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x - facingX * (4 + trail), y - facingY * (4 + trail));
+            context.stroke();
+          }
+          context.globalAlpha = 0.94;
+          context.beginPath();
+          context.moveTo(projected.x + facingX * 11, projected.y + facingY * 11);
+          context.lineTo(projected.x + facingX * 5 - facingY * 3, projected.y + facingY * 5 + facingX * 3);
+          context.lineTo(projected.x + facingX * 5 + facingY * 3, projected.y + facingY * 5 - facingX * 3);
+          context.closePath();
+          context.fill();
+        }
+        context.beginPath();
+        if (glyph === 'terminal') {
+          context.setLineDash([]);
+          context.arc(projected.x, projected.y, 5, 0, Math.PI * 2);
+          context.stroke();
+          context.beginPath();
+          context.moveTo(projected.x - 3.5, projected.y - 3.5);
+          context.lineTo(projected.x + 3.5, projected.y + 3.5);
+          context.moveTo(projected.x + 3.5, projected.y - 3.5);
+          context.lineTo(projected.x - 3.5, projected.y + 3.5);
+          context.stroke();
+        } else if (glyph === 'square') {
+          context.rect(projected.x - 5, projected.y - 5, 10, 10);
+        } else {
+          context.moveTo(projected.x, projected.y - 6);
+          context.lineTo(projected.x + 6, projected.y);
+          context.lineTo(projected.x, projected.y + 6);
+          context.lineTo(projected.x - 6, projected.y);
+          context.closePath();
+        }
+        if (!treatment.terminal) {
+          context.fill();
+          context.stroke();
+          if (treatment.morale === 'BROKEN') {
+            context.setLineDash([]);
+            context.beginPath();
+            context.arc(projected.x, projected.y, 8, -Math.PI * 0.8, Math.PI * 0.3);
+            context.stroke();
+          }
+          context.fillStyle = '#f4eddc';
+          context.font = 'bold 8px system-ui';
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText(formationGlyph(unit.formation), projected.x, projected.y - 0.5);
+        }
+        if (treatment.strengthBar) {
+          context.setLineDash([]);
+          context.fillStyle = 'rgba(28,25,21,.35)';
+          context.fillRect(projected.x - 6, projected.y + 8, 12, 2);
+          context.fillStyle = side?.color ?? '#222';
+          context.fillRect(
+            projected.x - 6,
+            projected.y + 8,
+            12 * unit.strengthAvailable / Math.max(1, unit.strengthTotal),
+            2,
+          );
+        }
+        context.restore();
       }
-      context.restore();
       if (hitBounds && (projected.x < hitBounds.minimumX || projected.x >= hitBounds.maximumX)) return;
       markerHitsRef.current.push({
         runId,
@@ -519,12 +587,15 @@ export function BattleMap({
         base,
         ghosted,
         clustered: clusterSize > 1,
-        tooltip: buildUnitTooltip(scenario, state, unit, ghostLastSeenTick, marker.beliefSideId),
+        tooltip: redactUnitTooltip(
+          buildUnitTooltip(scenario, state, unit, ghostLastSeenTick, marker.beliefSideId),
+          markerPerspective(scenario, marker),
+        ),
       });
     };
 
     const drawMarkers = (
-      markers: readonly RenderableMarker[],
+      markers: readonly PerspectiveMarker[],
       hitBounds?: HorizontalBounds,
     ) => {
       const paneBases = markers.map((marker) => ({
@@ -579,77 +650,15 @@ export function BattleMap({
       }
     };
 
-    const realityMarkers = (): RenderableMarker[] => state?.units.map((unit) => ({
-      unit,
-      x: unit.position.x,
-      y: unit.position.y,
-      ghosted: false,
-    })) ?? [];
-    const beliefMarkers = (): RenderableMarker[] => {
-      if (!state || !selectedLeader) return [];
-      const picture = state.believedPictures[selectedLeader.sideId] ?? {};
-      const markers: RenderableMarker[] = [];
-      state.units.forEach((unit) => {
-        const source = scenario.units[unit.unitIndex];
-        if (source.sideId === selectedLeader.sideId) {
-          markers.push({
-            unit, x: unit.position.x, y: unit.position.y, ghosted: false,
-            beliefSideId: selectedLeader.sideId,
-          });
-          return;
-        }
-        const contact = picture[unit.id];
-        if (!contact) return;
-        const ghosted = contact.status === 'lastKnown';
-        markers.push({
-          unit,
-          x: contact.lastSeenPos.x,
-          y: contact.lastSeenPos.y,
-          ghosted,
-          ghostLastSeenTick: ghosted ? contact.lastSeenTick : undefined,
-          beliefSideId: selectedLeader.sideId,
-        });
-      });
-      return markers;
-    };
-    if (mode === 'split') {
+    const drawEncounters = (pane: PerspectivePane) => {
+      if (!state) return;
       context.save();
-      context.beginPath();
-      context.rect(0, 0, width / 2, height);
-      context.clip();
-      drawMarkers(realityMarkers(), { minimumX: 0, maximumX: width / 2 });
-      context.restore();
-      context.save();
-      context.beginPath();
-      context.rect(width / 2, 0, width / 2, height);
-      context.clip();
-      drawMarkers(beliefMarkers(), { minimumX: width / 2, maximumX: width });
-      context.restore();
-      context.strokeStyle = 'rgba(35,31,26,.7)';
-      context.beginPath();
-      context.moveTo(width / 2, 0);
-      context.lineTo(width / 2, height);
-      context.stroke();
-      context.font = '600 10px system-ui';
-      context.fillStyle = '#342f28';
-      context.fillText('REALITY', width / 2 - 52, 22);
-      context.fillText('BELIEF', width / 2 + 16, 22);
-    } else if (mode === 'belief') drawMarkers(beliefMarkers());
-    else drawMarkers(realityMarkers());
-
-    if (state) {
-      const entityPosition = (id: string) => state.units.find((unit) => unit.id === id)?.position ??
-        state.couriers.find((courier) => courier.id === id)?.position;
-      context.save();
-      for (const engagement of state.engagements.filter((item) => item.active)) {
-        const left = entityPosition(engagement.unitIds[0]);
-        const right = entityPosition(engagement.unitIds[1]);
-        if (!left || !right) continue;
-        const leftScreen = screen(left.x, left.y);
-        const rightScreen = screen(right.x, right.y);
+      for (const { engagement, from, to } of perspectiveEncounters(scenario, state, pane.view, beliefSideId)) {
+        const fromScreen = screen(from.x, from.y);
+        const toScreen = screen(to.x, to.y);
         const midpoint = {
-          x: (leftScreen.x + rightScreen.x) / 2,
-          y: (leftScreen.y + rightScreen.y) / 2,
+          x: (fromScreen.x + toScreen.x) / 2,
+          y: (fromScreen.y + toScreen.y) / 2,
         };
         context.strokeStyle = engagement.state === 'PURSUIT'
           ? 'rgba(111,42,31,.75)'
@@ -657,8 +666,8 @@ export function BattleMap({
         context.lineWidth = engagement.state === 'PURSUIT' ? 1.4 : 0.75;
         context.setLineDash(engagement.state === 'FIREFIGHT' ? [2, 3] : []);
         context.beginPath();
-        context.moveTo(leftScreen.x, leftScreen.y);
-        context.lineTo(rightScreen.x, rightScreen.y);
+        context.moveTo(fromScreen.x, fromScreen.y);
+        context.lineTo(toScreen.x, toScreen.y);
         context.stroke();
         context.setLineDash([]);
         context.fillStyle = '#eee7d6';
@@ -666,6 +675,8 @@ export function BattleMap({
         context.arc(midpoint.x, midpoint.y, 3.3, 0, Math.PI * 2);
         context.fill();
         context.stroke();
+        // As with markers, a dot is hittable only inside the pane it was drawn in.
+        if (pane.bounds && (midpoint.x < pane.bounds.minimumX || midpoint.x >= pane.bounds.maximumX)) continue;
         encounterHitsRef.current.push({
           runId,
           tick: state.tick,
@@ -674,26 +685,20 @@ export function BattleMap({
           viewportRevision,
           engagementId: engagement.id,
           ...midpoint,
+          hitBounds: pane.bounds,
           tooltip: buildEncounterTooltip(scenario, engagement),
         });
       }
-      if (!contactPresetAppliedRef.current && width > 0 && height > 0) {
-        const requestedState = new URLSearchParams(window.location.search).get('contact');
-        const requested = requestedState
-          ? state.engagements.find((engagement) => engagement.active &&
-            engagement.state === requestedState)
-          : undefined;
-        const hit = requested
-          ? encounterHitsRef.current.find((candidate) => candidate.engagementId === requested.id)
-          : undefined;
-        if (hit) {
-          contactPresetAppliedRef.current = true;
-          setDetail({ ...hit, point: hit });
-        }
-      }
+      context.restore();
+    };
+
+    const drawReintegrations = (scopedEvents: readonly SimEvent[]) => {
+      if (!state) return;
+      context.save();
       context.strokeStyle = 'rgba(42,67,55,.72)';
+      context.lineWidth = 0.75;
       context.setLineDash([2, 2]);
-      for (const event of recentReintegrations(events, state.tick)) {
+      for (const event of recentReintegrations(scopedEvents, state.tick)) {
         const protector = event.targetUnitId ? entityPosition(event.targetUnitId) : undefined;
         if (!protector) continue;
         const point = screen(protector.x, protector.y);
@@ -705,33 +710,115 @@ export function BattleMap({
         }
       }
       context.restore();
+    };
+
+    // One clip per Split pane; Reality and Belief paint unclipped.
+    for (const pane of perspectivePanes(mode, width)) {
+      if (pane.bounds) {
+        context.save();
+        context.beginPath();
+        context.rect(pane.bounds.minimumX, 0, pane.bounds.maximumX - pane.bounds.minimumX, height);
+        context.clip();
+      }
+      const scopedEvents = state
+        ? perspectiveEvents(scenario, state, events, pane.view, beliefSideId)
+        : events;
+      drawFalls(scopedEvents);
+      drawMarkers(
+        pane.view === 'reality' ? realityMarkers(state) : beliefMarkers(scenario, state, beliefSideId),
+        pane.bounds,
+      );
+      drawEncounters(pane);
+      drawReintegrations(scopedEvents);
+      if (pane.bounds) context.restore();
     }
 
-    const important = new Set([
-      'ford-a', 'ford-b', 'reno-hill', 'weir-point', 'last-stand-hill',
-      'timber', 'village-s-end', 'village-n-end',
-      'foothills-1', 'foothills-2', 'foothills-3',
-    ]);
-    context.textBaseline = 'alphabetic';
-    scenario.terrain.landmarks
-      .filter((landmark) => important.has(landmark.id))
-      .forEach((landmark) => {
-        const [x, y] = localPoint(landmark.position.lat, landmark.position.lon);
-        const projected = screen(x, y);
-        context.font = `${landmark.id.includes('hill') ? 11 : 9}px Georgia, serif`;
-        context.fillStyle = 'rgba(48,41,33,.86)';
-        context.textAlign = 'left';
-        context.fillText(landmark.name.toUpperCase(), projected.x + 7, projected.y - 7);
-        context.fillRect(projected.x - 1, projected.y - 1, 2, 2);
-      });
+    const paneLabelRects: LabelRect[] = [];
+    if (mode === 'split') {
+      context.strokeStyle = 'rgba(35,31,26,.7)';
+      context.beginPath();
+      context.moveTo(width / 2, 0);
+      context.lineTo(width / 2, height);
+      context.stroke();
+      context.font = '600 10px system-ui';
+      context.fillStyle = '#342f28';
+      context.textAlign = 'left';
+      context.textBaseline = 'alphabetic';
+      for (const [text, x] of [['REALITY', width / 2 - 52], ['BELIEF', width / 2 + 16]] as const) {
+        const metrics = context.measureText(text);
+        paneLabelRects.push({
+          left: x,
+          top: 22 - positiveOr(metrics.actualBoundingBoxAscent, 8),
+          right: x + metrics.width,
+          bottom: 22 + positiveOr(metrics.actualBoundingBoxDescent, 2),
+        });
+        context.fillText(text, x, 22);
+      }
+    }
 
-    context.textAlign = 'right';
-    context.fillStyle = 'rgba(39,34,28,.84)';
-    context.font = '22px Georgia, serif';
-    context.fillText('Little Bighorn', width - 22, 34);
-    context.font = '9px system-ui';
-    context.fillText('JUNE 25, 1876 · SCENARIO CLOCK', width - 22, 51);
-  }, [assetRevision, events, fallMarkersEnabled, leaderId, mode, runId, scenario, state, view, viewportRevision]);
+    if (state && !contactPresetAppliedRef.current && width > 0 && height > 0) {
+      const requestedState = new URLSearchParams(window.location.search).get('contact');
+      const requested = requestedState
+        ? state.engagements.find((engagement) => engagement.active &&
+          engagement.state === requestedState)
+        : undefined;
+      const hit = requested
+        ? encounterHitsRef.current.find((candidate) => candidate.engagementId === requested.id)
+        : undefined;
+      if (hit) {
+        contactPresetAppliedRef.current = true;
+        setDetail({ ...hit, point: hit });
+      }
+    }
+
+    // Landmark labels: deterministic placement clear of markers, dots, pane labels and chrome.
+    const obstacles: LabelRect[] = [
+      ...markerHitsRef.current.map((hit) => markerObstacle(hit)),
+      ...encounterHitsRef.current.map((hit) => ({
+        left: hit.x - 5, top: hit.y - 5, right: hit.x + 5, bottom: hit.y + 5,
+      })),
+      ...paneLabelRects,
+      ...chromeObstacles(canvas),
+    ];
+    if (nextScaleRuler.groundMeters > 0) {
+      // The ruler and its caption, from this paint's scale (the DOM ruler may lag one render).
+      const halfWidth = Math.max(nextScaleRuler.screenPixels / 2, 30);
+      obstacles.push({ left: width / 2 - halfWidth, top: height - 36, right: width / 2 + halfWidth, bottom: height - 14 });
+    }
+    const labelFonts = new Map<string, string>();
+    const requests: LabelRequest[] = [];
+    context.textBaseline = 'alphabetic';
+    for (const id of MAP_LABEL_LANDMARK_IDS) {
+      const landmark = scenario.terrain.landmarks.find((item) => item.id === id);
+      if (!landmark) continue;
+      const [x, y] = localPoint(landmark.position.lat, landmark.position.lon);
+      const size = id.includes('hill') ? 11 : 9;
+      const font = `${size}px Georgia, serif`;
+      const text = landmark.name.toUpperCase();
+      context.font = font;
+      const metrics = context.measureText(text);
+      labelFonts.set(id, font);
+      requests.push({
+        id,
+        text,
+        anchor: screen(x, y),
+        width: metrics.width,
+        ascent: positiveOr(metrics.actualBoundingBoxAscent, size * 0.8),
+        descent: positiveOr(metrics.actualBoundingBoxDescent, size * 0.25),
+      });
+    }
+    const placedLabels = layoutLabels(requests, obstacles, { left: 0, top: 0, right: width, bottom: height });
+    context.fillStyle = 'rgba(48,41,33,.86)';
+    for (const { anchor } of requests) context.fillRect(anchor.x - 1, anchor.y - 1, 2, 2);
+    for (const placed of placedLabels) {
+      context.font = labelFonts.get(placed.id) ?? '9px Georgia, serif';
+      context.textAlign = placed.align;
+      context.fillText(placed.text, placed.x, placed.y);
+    }
+  }, [
+    assetRevision, events, fallMarkersEnabled, leaderId, legendOpen, lossesOpen, mode, parametersOpen,
+    railOpen, runId, scenario, state, view, viewportRevision,
+  ]);
 
   useEffect(() => {
     const canvas = viewshedCanvasRef.current;
@@ -894,7 +981,7 @@ export function BattleMap({
     pointersRef.current.delete(event.pointerId);
     if (!pointerMovedRef.current) {
       const { marker, press } = hitsAt(point);
-      setDetail(press && { ...press, point });
+      setDetail(press && { ...press, point, ...(event.pointerType === 'touch' ? { pinned: true } : {}) });
       if (event.pointerType === 'touch') {
         if (!marker) {
           lastTapRef.current = undefined;
@@ -929,7 +1016,7 @@ export function BattleMap({
         onPointerCancel={(event) => pointersRef.current.delete(event.pointerId)}
         onPointerLeave={(event) => {
           // A touch pointer leaves immediately on lift. Keep its selection until the next action.
-          if (event.pointerType !== 'touch' && pointersRef.current.size === 0) clearTooltips();
+          if (event.pointerType !== 'touch' && pointersRef.current.size === 0 && !detail?.pinned) clearTooltips();
         }}
         onDoubleClick={(event) => {
           const { marker } = hitsAt(canvasPoint(event));
@@ -947,6 +1034,11 @@ export function BattleMap({
           data-previous-tick={viewshed?.previous?.tick ?? ''}
         />
       )}
+
+      <div className="map-title" data-parameters-open={parametersOpen ? 'true' : 'false'}>
+        <p className="map-title-name">Little Bighorn</p>
+        <p className="map-title-clock">JUNE 25, 1876 · SCENARIO CLOCK</p>
+      </div>
 
       <div className="map-tools" aria-label="Map controls">
         <button type="button" onClick={() => { lastTapRef.current = undefined; setView(resetMapView()); clearTooltips(); }}>
@@ -1038,6 +1130,9 @@ export function BattleMap({
             <div><dt>State</dt><dd>{tooltip.tooltip.mounted}</dd></div>
             <div><dt>Morale</dt><dd>{tooltip.tooltip.morale}</dd></div>
             <div><dt>Order</dt><dd>{tooltip.tooltip.order}</dd></div>
+            {tooltip.tooltip.outcome && (
+              <div><dt>Outcome</dt><dd>{tooltip.tooltip.outcome}</dd></div>
+            )}
           </dl>
           {tooltip.tooltip.condition && <p>{tooltip.tooltip.condition}</p>}
           {tooltip.tooltip.stale && <p>{tooltip.tooltip.stale}</p>}

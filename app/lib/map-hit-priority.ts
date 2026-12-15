@@ -36,8 +36,50 @@ export interface TapRecord {
 }
 
 export interface MarkerTarget extends ScreenPoint {
-  glyph: 'square' | 'diamond' | 'terminal';
+  glyph: 'square' | 'diamond' | 'terminal' | 'ghost';
   hitBounds?: HorizontalBounds;
+}
+
+export interface EncounterTarget extends ScreenPoint {
+  hitBounds?: HorizontalBounds;
+}
+
+export interface RectLike {
+  left: number;
+  top?: number;
+  right: number;
+  bottom?: number;
+  width: number;
+  height: number;
+}
+
+export interface CorridorRects {
+  canvas: RectLike;
+  rail?: RectLike;
+  panel?: RectLike;
+  losses?: RectLike;
+}
+
+function presentRect(rect: RectLike | undefined): RectLike | undefined {
+  return rect && rect.width > 0 && rect.height > 0 ? rect : undefined;
+}
+
+/**
+ * Canvas-local unobstructed corridor between the rail and the right-hand panels.
+ * Absent or zero-area rects (a hidden panel reports left 0) do not obstruct.
+ */
+export function mapCorridor({ canvas, rail, panel, losses }: CorridorRects) {
+  const visibleRail = presentRect(rail);
+  const visiblePanel = presentRect(panel);
+  const visibleLosses = presentRect(losses);
+  const rightEdge = Math.min(
+    visiblePanel?.left ?? canvas.right,
+    visibleLosses?.left ?? canvas.right,
+  );
+  return {
+    railRight: (visibleRail?.right ?? canvas.left) - canvas.left,
+    panelLeft: rightEdge - canvas.left,
+  };
 }
 
 export function isCurrentMapHit(hit: HitContext, current: HitContext): boolean {
@@ -136,21 +178,23 @@ function onGlyph(point: ScreenPoint, marker: MarkerTarget) {
     case 'square': return Math.max(dx, dy) <= 5;
     case 'diamond': return dx + dy <= 6;
     case 'terminal': return Math.hypot(dx, dy) <= 5;
+    case 'ghost': return Math.hypot(dx, dy) <= 6;
   }
 }
 
 /** Only receive hits from the current run, tick and perspective. */
-export function mapHitsAt<M extends MarkerTarget, E extends ScreenPoint>(
+export function mapHitsAt<M extends MarkerTarget, E extends EncounterTarget>(
   point: ScreenPoint,
   markers: readonly M[],
   encounters: readonly E[],
 ) {
   // A hit radius must never reach across the split into another perspective.
-  const inPane = markers.filter(({ hitBounds }) => !hitBounds ||
-    (point.x >= hitBounds.minimumX && point.x < hitBounds.maximumX));
+  const withinPane = ({ hitBounds }: { hitBounds?: HorizontalBounds }) => !hitBounds ||
+    (point.x >= hitBounds.minimumX && point.x < hitBounds.maximumX);
+  const inPane = markers.filter(withinPane);
   const glyph = nearest(point, inPane.filter((hit) => onGlyph(point, hit)), 12);
   const marker = glyph ?? nearest(point, inPane, 12);
-  const encounter = nearest(point, encounters, 11);
+  const encounter = nearest(point, encounters.filter(withinPane), 11);
   return {
     marker,
     encounter,
