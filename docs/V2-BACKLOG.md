@@ -15,6 +15,7 @@ assert more than the simulation knows.
 | **Engine performance pass** | D56 | A* + spotting dominate ~5 s/day; revisit after M4 reshapes the profile. |
 | **Tier B geometry: Maguire georeferencing** | D25/O3 dossier | Northwestern IIIF full-res scan + the Scott/Donahue Oxbow-study method (documented ~120–145 m RMS per Maguire variant) = pre-written recipe for upgrading river/timber/village to MEDIUM-HIGH. |
 | **Spotting-table recalibration** | M3-A finding 2 | Current table fit to 11 events; threshold overfit to the sparsest row (0.0001 margin); skirmish-line anchor drifted to ~6 km visibility. Redo at M5 with full scorer + post-O3 Crow's Nest promotions. |
+| **Unit spatial extent (frontage / occupancy)** (added 2026-12-16, after `962e961`) | D91 RIDER / PR-5 / NEGATIVE_RESULTS §7 | Close the open UNIT-EXTENT half of the D91 RIDER: units currently resolve as dimensionless points, so about 900 warriors can stand at one coordinate, with 0 of 826 cavalry-side overrun episodes surrounded at any cut ≤120° and 97.7% mounted at overrun. Scope covers frontage, troop occupancy and formation footprints, without asserting unattested per-soldier geometry (the R4 test applies throughout). Added to the v2 backlog by Chuck on 2026-12-16; graduates into a v2 milestone spec by explicit ruling. |
 
 ## v2 visual/UX (from Chuck's first-user review, beyond the D57 fixes)
 
